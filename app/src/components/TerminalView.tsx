@@ -1,0 +1,59 @@
+import { useEffect, useRef } from "react";
+import { Terminal } from "@xterm/xterm";
+import { FitAddon } from "@xterm/addon-fit";
+import "@xterm/xterm/css/xterm.css";
+import { api } from "../api";
+import type { Session } from "../session";
+
+/** xterm.js bound to a session's PTY. Output that arrived before mount is replayed. */
+export function TerminalView({ session, active }: { session: Session; active: boolean }) {
+  const host = useRef<HTMLDivElement>(null);
+  const fitRef = useRef<FitAddon | null>(null);
+
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const term = new Terminal({
+      cursorBlink: true,
+      fontFamily: '"Cascadia Mono", Consolas, "SF Mono", Menlo, monospace',
+      fontSize: 13,
+      scrollback: 5000,
+      theme: dark
+        ? { background: "#0d1117", foreground: "#e6edf3" }
+        : { background: "#ffffff", foreground: "#1f2328", cursor: "#1f2328" },
+    });
+    const fit = new FitAddon();
+    fitRef.current = fit;
+    term.loadAddon(fit);
+    term.open(el);
+    fit.fit();
+
+    const unsubscribe = session.subscribe((data) => term.write(data));
+    const input = term.onData((d) => {
+      if (session.state === "open") void api.termWrite(session.info.id, d);
+    });
+    const resized = term.onResize(({ cols, rows }) => {
+      if (session.state === "open") void api.termResize(session.info.id, cols, rows);
+    });
+    const ro = new ResizeObserver(() => {
+      if (el.offsetWidth > 0) fit.fit();
+    });
+    ro.observe(el);
+    term.focus();
+    return () => {
+      ro.disconnect();
+      input.dispose();
+      resized.dispose();
+      unsubscribe();
+      term.dispose();
+      fitRef.current = null;
+    };
+  }, [session]);
+
+  useEffect(() => {
+    if (active) requestAnimationFrame(() => fitRef.current?.fit());
+  }, [active]);
+
+  return <div className="terminal" ref={host} />;
+}

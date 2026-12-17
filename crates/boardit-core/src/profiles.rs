@@ -105,6 +105,14 @@ impl ProfileStore {
     }
 
     /// Write atomically (temp file + rename) so a crash never leaves a half-written file.
+    /// A store with no profiles that saves to `dir` (used when the file is unreadable).
+    pub fn empty(dir: &Path) -> Self {
+        Self {
+            path: dir.join("profiles.json"),
+            profiles: Vec::new(),
+        }
+    }
+
     pub fn save(&self) -> Result<(), StoreError> {
         let io = |e| StoreError::Io(self.path.clone(), e);
         if let Some(dir) = self.path.parent() {

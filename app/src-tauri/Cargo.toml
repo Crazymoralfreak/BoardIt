@@ -16,9 +16,16 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 boardit-core.workspace = true
+boardit-diag.workspace = true
+boardit-discovery.workspace = true
+boardit-provision.workspace = true
+boardit-ssh.workspace = true
+boardit-telemetry.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tokio.workspace = true
 tracing.workspace = true
 
 [lints]
