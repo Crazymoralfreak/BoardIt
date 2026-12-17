@@ -29,6 +29,17 @@ export function TerminalView({ session, active }: { session: Session; active: bo
     term.open(el);
     fit.fit();
 
+    // Clipboard like Windows Terminal: Ctrl+V / Ctrl+Shift+V paste, Ctrl+C copies when
+    // text is selected (otherwise it is ^C), Ctrl+Shift+C always copies. Returning false
+    // lets the browser fire its native paste/copy events, which xterm handles itself.
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.type !== "keydown" || !(e.ctrlKey || e.metaKey) || e.altKey) return true;
+      const key = e.key.toLowerCase();
+      if (key === "v" || key === "м") return false;
+      if ((key === "c" || key === "с") && (e.shiftKey || term.hasSelection())) return false;
+      return true;
+    });
+
     const unsubscribe = session.subscribe((data) => term.write(data));
     const input = term.onData((d) => {
       if (session.state === "open") void api.termWrite(session.info.id, d);

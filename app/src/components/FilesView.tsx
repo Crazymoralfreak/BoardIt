@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { open, save } from "@tauri-apps/plugin-dialog";
+import { ask, open, save } from "@tauri-apps/plugin-dialog";
+import { downloadDir, join as joinLocal } from "@tauri-apps/api/path";
 import { api, errorOf, formatBytes, type FileEntry } from "../api";
 import type { Session } from "../session";
 
@@ -11,6 +12,45 @@ function parent(path: string): string {
 
 function join(dir: string, name: string): string {
   return dir.endsWith("/") ? dir + name : `${dir}/${name}`;
+}
+
+/** Small in-app text prompt (window.prompt shows a browser-style "localhost" title). */
+function NamePrompt({
+  title,
+  initial,
+  onDone,
+}: {
+  title: string;
+  initial: string;
+  onDone: (value: string | null) => void;
+}) {
+  const [value, setValue] = useState(initial);
+  const ok = value.trim() !== "" && !value.includes("/");
+  return (
+    <div className="modal-backdrop" onClick={() => onDone(null)}>
+      <form
+        className="modal"
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ok) onDone(value.trim());
+        }}
+      >
+        <h2>{title}</h2>
+        <div className="row">
+          <input autoFocus value={value} onChange={(e) => setValue(e.target.value)} />
+        </div>
+        <div className="row end">
+          <button type="button" onClick={() => onDone(null)}>
+            Отмена
+          </button>
+          <button className="primary" type="submit" disabled={!ok}>
+            OK
+          </button>
+        </div>
+      </form>
+    </div>
+  );
 }
 
 function baseName(local: string): string {
@@ -25,6 +65,11 @@ export function FilesView({ session }: { session: Session }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [prompt, setPrompt] = useState<{
+    title: string;
+    initial: string;
+    then: (name: string) => void;
+  } | null>(null);
 
   const load = useCallback(
     async (path: string) => {
@@ -64,7 +109,10 @@ export function FilesView({ session }: { session: Session }) {
   };
 
   const download = async (f: FileEntry) => {
-    const local = await save({ defaultPath: f.name });
+    const defaultPath = await downloadDir()
+      .then((d) => joinLocal(d, f.name))
+      .catch(() => f.name);
+    const local = await save({ defaultPath });
     if (!local) return;
     await run(`Скачивание ${f.name}`, (p) =>
       api.download(id, f.path, local, (x) => p(x.done, x.total)),
@@ -83,26 +131,45 @@ export function FilesView({ session }: { session: Session }) {
     }
   };
 
-  const mkdir = async () => {
+  const mkdir = () => {
     if (!dir) return;
-    const name = window.prompt("Имя новой папки");
-    if (name) await run("Создание папки", () => api.mkdir(id, join(dir, name)));
+    setPrompt({
+      title: "Новая папка",
+      initial: "",
+      then: (name) => void run("Создание папки", () => api.mkdir(id, join(dir, name))),
+    });
   };
 
-  const rename = async (f: FileEntry) => {
-    const name = window.prompt("Новое имя", f.name);
-    if (name && name !== f.name)
-      await run("Переименование", () => api.rename(id, f.path, join(parent(f.path), name)));
-  };
+  const rename = (f: FileEntry) =>
+    setPrompt({
+      title: `Переименовать «${f.name}»`,
+      initial: f.name,
+      then: (name) => {
+        if (name !== f.name)
+          void run("Переименование", () => api.rename(id, f.path, join(parent(f.path), name)));
+      },
+    });
 
   const remove = async (f: FileEntry) => {
-    if (window.confirm(`Удалить «${f.name}»${f.is_dir ? " (папка должна быть пустой)" : ""}?`)) {
-      await run("Удаление", () => api.remove(id, f.path));
-    }
+    const sure = await ask(
+      `Удалить «${f.name}»${f.is_dir ? " (папка должна быть пустой)" : ""}? Это нельзя отменить.`,
+      { title: "Удаление на плате", kind: "warning", okLabel: "Удалить", cancelLabel: "Отмена" },
+    );
+    if (sure) await run("Удаление", () => api.remove(id, f.path));
   };
 
   return (
     <div className="files">
+      {prompt && (
+        <NamePrompt
+          title={prompt.title}
+          initial={prompt.initial}
+          onDone={(v) => {
+            setPrompt(null);
+            if (v) prompt.then(v);
+          }}
+        />
+      )}
       <div className="files-bar">
         <button
           onClick={() => dir && load(parent(dir))}
