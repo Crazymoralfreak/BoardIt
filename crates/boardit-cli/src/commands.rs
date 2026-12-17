@@ -477,3 +477,46 @@ pub async fn provision(ctx: &Ctx, cmd: ProvisionCmd, json: bool) -> Result<()> {
     }
     Ok(())
 }
+
+pub async fn desktop_check(ctx: &Ctx, target: &str) -> Result<()> {
+    use boardit_ssh::desktop::{DesktopOptions, StartError};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let s = ctx.connect(target).await?;
+    let started = std::time::Instant::now();
+    let desk = match s.start_desktop(&DesktopOptions::default()).await {
+        Ok(d) => d,
+        Err(StartError::Ssh(e)) => return Err(e.into()),
+        Err(StartError::Desktop(e)) => anyhow::bail!("{}", e.message()),
+    };
+    println!(
+        "wayvnc ready at {} in {} ms",
+        desk.socket,
+        started.elapsed().as_millis()
+    );
+    let mut stream = s.open_streamlocal(&desk.socket).await?;
+    let mut greeting = [0u8; 12];
+    stream.read_exact(&mut greeting).await?;
+    println!("server says: {:?}", String::from_utf8_lossy(&greeting));
+    stream.write_all(b"RFB 003.008\n").await?;
+    let mut n = [0u8; 1];
+    stream.read_exact(&mut n).await?;
+    let mut types = vec![0u8; n[0] as usize];
+    stream.read_exact(&mut types).await?;
+    println!("security types: {types:?} (1 = none)");
+    drop(stream);
+    let socket = desk.socket.clone();
+    desk.stop().await;
+    tokio::time::sleep(Duration::from_millis(2000)).await;
+    let out = s
+        .exec(&format!(
+            "test -e '{socket}' && echo socket-left || echo socket-removed; \
+             pgrep -fc '[w]ayvnc -C /dev/null' || true"
+        ))
+        .await?;
+    println!(
+        "after stop: {}",
+        out.stdout.split_whitespace().collect::<Vec<_>>().join(" ")
+    );
+    s.close().await;
+    Ok(())
+}

@@ -14,15 +14,24 @@ import { Session } from "./session";
 import { TerminalView } from "./components/TerminalView";
 import { FilesView } from "./components/FilesView";
 import { TelemetryView } from "./components/TelemetryView";
+import { DesktopView } from "./components/DesktopView";
 import { DiagWizard } from "./components/DiagWizard";
 import { NewBoardWizard } from "./components/NewBoardWizard";
 import { ConnectDialog, type DialogMode } from "./components/ConnectDialog";
 import "./App.css";
 
-type View = "term" | "files" | "tele";
+type View = "term" | "desk" | "files" | "tele";
+const VIEW_NAMES: Record<View, string> = {
+  term: "Терминал",
+  desk: "Экран",
+  files: "Файлы",
+  tele: "Состояние",
+};
 interface Tab {
   session: Session;
   view: View;
+  /** The Screen view was opened: keep it mounted so switching views keeps the stream. */
+  deskOpened?: boolean;
 }
 
 const SSH_LABEL = {
@@ -217,7 +226,9 @@ function App() {
     try {
       const s = await Session.open({ ...tab.session.request, password: undefined });
       s.onStateChange(() => force((n) => n + 1));
-      setTabs((t) => t.map((x) => (x === tab ? { session: s, view: x.view } : x)));
+      setTabs((t) =>
+        t.map((x) => (x === tab ? { session: s, view: x.view, deskOpened: x.view === "desk" } : x)),
+      );
       setActive(s.info.id);
     } catch (e) {
       setError({ message: errorOf(e).message, target: tab.session.info.address });
@@ -225,7 +236,9 @@ function App() {
   };
 
   const setView = (tab: Tab, view: View) =>
-    setTabs((t) => t.map((x) => (x === tab ? { ...x, view } : x)));
+    setTabs((t) =>
+      t.map((x) => (x === tab ? { ...x, view, deskOpened: x.deskOpened || view === "desk" } : x)),
+    );
 
   return (
     <div className="shell">
@@ -347,13 +360,13 @@ function App() {
           <section key={t.session.info.id} className="session" hidden={!on}>
             <div className="session-bar">
               <div className="seg">
-                {(["term", "files", "tele"] as View[]).map((v) => (
+                {(["term", "desk", "files", "tele"] as View[]).map((v) => (
                   <button
                     key={v}
                     className={t.view === v ? "on" : ""}
                     onClick={() => setView(t, v)}
                   >
-                    {v === "term" ? "Терминал" : v === "files" ? "Файлы" : "Состояние"}
+                    {VIEW_NAMES[v]}
                   </button>
                 ))}
               </div>
@@ -370,6 +383,11 @@ function App() {
             <div className="session-body" hidden={t.view !== "term"}>
               <TerminalView session={t.session} active={on && t.view === "term"} />
             </div>
+            {t.deskOpened && t.session.state !== "closed" && (
+              <div className="session-body" hidden={t.view !== "desk"}>
+                <DesktopView session={t.session} active={on && t.view === "desk"} />
+              </div>
+            )}
             {t.view === "files" && (
               <div className="session-body">
                 <FilesView session={t.session} />

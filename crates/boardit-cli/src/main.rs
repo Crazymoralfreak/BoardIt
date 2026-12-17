@@ -68,6 +68,8 @@ enum Command {
     /// Files over SFTP.
     #[command(subcommand)]
     Files(commands::FilesCmd),
+    /// Check remote desktop: start wayvnc on the board, read the RFB greeting, stop.
+    DesktopCheck { target: String },
     /// Open a PTY shell, type `input`, print what the board answers (smoke test for the terminal).
     ShellCheck {
         target: String,
@@ -102,6 +104,7 @@ async fn main() -> Result<()> {
         }
         Command::Telemetry { target } => commands::telemetry(&ctx, &target, cli.json).await,
         Command::Files(cmd) => commands::files(&ctx, cmd, cli.json).await,
+        Command::DesktopCheck { target } => commands::desktop_check(&ctx, &target).await,
         Command::ShellCheck { target, input } => commands::shell_check(&ctx, &target, &input).await,
     }
 }

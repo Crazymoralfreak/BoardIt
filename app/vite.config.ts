@@ -7,6 +7,9 @@ const host = process.env.TAURI_DEV_HOST;
 // https://vite.dev/config/
 export default defineConfig(() => ({
   plugins: [react()],
+  // noVNC uses top-level await; ship it as native ESM instead of pre-bundling.
+  build: { target: "es2022" },
+  optimizeDeps: { exclude: ["@novnc/novnc"] },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

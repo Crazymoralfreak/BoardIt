@@ -671,3 +671,68 @@ label.radio.disabled {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Remote desktop */
+.desk {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #0b0d10;
+}
+
+.desk-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.desk-bar .spacer {
+  flex: 1;
+}
+
+.desk-bar .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.desk-bar .dot.on {
+  background: var(--ok);
+}
+
+.desk-bar .check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.desk-status {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.desk-error {
+  margin: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--bad);
+  border-radius: 8px;
+  line-height: 1.5;
+}
+
+.desk-screen {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.desk-screen[hidden] {
+  display: none;
+}
+
+.desk:fullscreen .desk-bar {
+  display: none;
+}

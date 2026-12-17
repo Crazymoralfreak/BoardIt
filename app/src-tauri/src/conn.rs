@@ -20,9 +20,10 @@ use crate::AppState;
 use crate::error::{UiError, UiResult};
 
 pub struct Conn {
-    session: Session,
+    pub(crate) session: Session,
     writer: ShellWriter,
     sftp: Mutex<Option<Arc<SftpSession>>>,
+    pub(crate) desktop: Mutex<Option<crate::desktop::Bridge>>,
 }
 
 #[derive(Default)]
@@ -32,7 +33,7 @@ pub struct Conns {
 }
 
 impl Conns {
-    async fn get(&self, id: u64) -> UiResult<Arc<Conn>> {
+    pub(crate) async fn get(&self, id: u64) -> UiResult<Arc<Conn>> {
         self.map
             .lock()
             .await
@@ -198,6 +199,7 @@ pub async fn connect(
         session,
         writer,
         sftp: Mutex::new(None),
+        desktop: Mutex::new(None),
     });
     let id = state.conns.next.fetch_add(1, Ordering::Relaxed) + 1;
     state.conns.map.lock().await.insert(id, conn.clone());
@@ -251,6 +253,7 @@ pub async fn resize(state: &AppState, id: u64, cols: u32, rows: u32) -> UiResult
 
 pub async fn disconnect(state: &AppState, id: u64) {
     if let Some(c) = state.conns.map.lock().await.remove(&id) {
+        crate::desktop::stop(&c).await;
         c.writer.close().await;
         c.session.close().await;
     }

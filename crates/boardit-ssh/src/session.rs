@@ -378,6 +378,29 @@ impl Session {
         Ok(Shell { reader, writer })
     }
 
+    /// Byte stream to a unix socket on the board (SSH `direct-streamlocal`).
+    pub async fn open_streamlocal(
+        &self,
+        socket_path: &str,
+    ) -> Result<russh::ChannelStream<client::Msg>, SshError> {
+        let ch = self
+            .handle
+            .channel_open_direct_streamlocal(socket_path)
+            .await?;
+        Ok(ch.into_stream())
+    }
+
+    /// Run `command` keeping the channel open: stdout/stderr come from the read half,
+    /// stdin goes to the write half; dropping both closes the channel.
+    pub(crate) async fn exec_channel(
+        &self,
+        command: &str,
+    ) -> Result<(ChannelReadHalf, ChannelWriteHalf<client::Msg>), SshError> {
+        let ch = self.handle.channel_open_session().await?;
+        ch.exec(true, command).await?;
+        Ok(ch.split())
+    }
+
     pub async fn sftp(&self) -> Result<SftpSession, SshError> {
         let ch = self.handle.channel_open_session().await?;
         ch.request_subsystem(true, "sftp").await?;

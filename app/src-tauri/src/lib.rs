@@ -1,6 +1,7 @@
 //! Tauri shell: exposes the core crates to the React UI as commands and channels.
 
 mod conn;
+mod desktop;
 mod error;
 
 use std::path::PathBuf;
@@ -267,6 +268,19 @@ struct DiagResult {
 }
 
 #[tauri::command]
+async fn desktop_start(state: State<'_, AppState>, id: u64) -> UiResult<desktop::DesktopInfo> {
+    desktop::start(&state, id).await
+}
+
+#[tauri::command]
+async fn desktop_stop(state: State<'_, AppState>, id: u64) -> UiResult<()> {
+    if let Ok(c) = state.conns.get(id).await {
+        desktop::stop(&c).await;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 async fn diag_run(state: State<'_, AppState>, input: String) -> UiResult<DiagResult> {
     let target = {
         let store = state.store.lock().expect("store");
@@ -490,6 +504,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             app_info,
@@ -510,6 +525,8 @@ pub fn run() {
             files_mkdir,
             files_remove,
             files_rename,
+            desktop_start,
+            desktop_stop,
             diag_run,
             provision_defaults,
             provision_images,

@@ -2,6 +2,7 @@
 //! known_hosts, user's file read-only), command execution, PTY shells, SFTP, key setup.
 
 pub mod config;
+pub mod desktop;
 mod error;
 pub mod files;
 pub mod keygen;

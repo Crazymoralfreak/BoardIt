@@ -210,6 +210,8 @@ export const api = {
   termResize: (id: number, cols: number, rows: number) =>
     invoke<void>("term_resize", { id, cols, rows }),
   disconnect: (id: number) => invoke<void>("disconnect", { id }),
+  desktopStart: (id: number) => invoke<{ url: string }>("desktop_start", { id }),
+  desktopStop: (id: number) => invoke<void>("desktop_stop", { id }),
   telemetry: (id: number) => invoke<Telemetry>("telemetry", { id }),
   filesHome: (id: number) => invoke<string>("files_home", { id }),
   filesList: (id: number, path: string) => invoke<FileEntry[]>("files_list", { id, path }),
