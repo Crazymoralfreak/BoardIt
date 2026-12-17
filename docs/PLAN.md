@@ -49,7 +49,10 @@ CLI стоит рано: вся логика проверяется без UI, �
 
 Ориентир — P0 (MVP) из задачи. Каждый этап заканчивается работающим срезом и тестами.
 
-### Этап 1. Каркас (≈ 2–3 дня)
+### Этап 1. Каркас (≈ 2–3 дня) — ✅ сделано
+
+Крейты `boardit-core` и `boardit-cli` созданы сразу, остальные (`discovery`, `ssh`, `diag`, `provision`, `telemetry`) появляются вместе со своими этапами.
+
 - Cargo workspace, Tauri 2 + React/TS, ESLint/Prettier, rustfmt/clippy.
 - CI-матрица `windows-latest` / `macos-latest` / `ubuntu-latest`: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, `npm run build`, `tauri build`.
 - Файл `LICENSE` (Apache-2.0), заголовок лицензии в `Cargo.toml` и `package.json`.
