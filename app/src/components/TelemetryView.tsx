@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, errorOf, type Telemetry } from "../api";
 import type { Session } from "../session";
+import { useT, type TKey } from "../i18n";
 
 const kbToGb = (kb: number) => (kb / 1048576).toFixed(1);
 
@@ -24,24 +25,28 @@ function Meter({
   );
 }
 
-function powerProblems(t: Telemetry): { now: string[]; past: string[] } {
-  const th = t.throttled;
+function powerProblems(
+  tel: Telemetry,
+  t: (key: TKey) => string,
+): { now: string[]; past: string[] } {
+  const th = tel.throttled;
   const now: string[] = [];
   const past: string[] = [];
   if (!th) return { now, past };
-  if (th.under_voltage_now) now.push("недостаточное питание");
-  if (th.throttled_now) now.push("троттлинг");
-  if (th.freq_capped_now) now.push("частота ограничена");
-  if (th.soft_temp_limit_now) now.push("мягкий температурный лимит");
-  if (th.under_voltage_occurred && !th.under_voltage_now) past.push("недостаточное питание");
-  if (th.throttled_occurred && !th.throttled_now) past.push("троттлинг");
-  if (th.freq_capped_occurred && !th.freq_capped_now) past.push("ограничение частоты");
+  if (th.under_voltage_now) now.push(t("tele.underVoltage"));
+  if (th.throttled_now) now.push(t("tele.throttled"));
+  if (th.freq_capped_now) now.push(t("tele.freqCapped"));
+  if (th.soft_temp_limit_now) now.push(t("tele.softTemp"));
+  if (th.under_voltage_occurred && !th.under_voltage_now) past.push(t("tele.underVoltage"));
+  if (th.throttled_occurred && !th.throttled_now) past.push(t("tele.throttled"));
+  if (th.freq_capped_occurred && !th.freq_capped_now) past.push(t("tele.freqCappedPast"));
   return { now, past };
 }
 
 /** Board health, refreshed every 5 s while visible (FR: live telemetry). */
 export function TelemetryView({ session, active }: { session: Session; active: boolean }) {
-  const [t, setT] = useState<Telemetry | null>(null);
+  const { t } = useT();
+  const [tel, setTel] = useState<Telemetry | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [updated, setUpdated] = useState<Date | null>(null);
 
@@ -53,7 +58,7 @@ export function TelemetryView({ session, active }: { session: Session; active: b
       try {
         const v = await api.telemetry(session.info.id);
         if (!stop) {
-          setT(v);
+          setTel(v);
           setUpdated(new Date());
           setError(null);
         }
@@ -69,109 +74,116 @@ export function TelemetryView({ session, active }: { session: Session; active: b
     };
   }, [session, active]);
 
-  if (!t)
+  if (!tel)
     return (
       <div className="telemetry">
-        {error ? <p className="error">{error}</p> : <p className="empty">Сбор данных…</p>}
+        {error ? <p className="error">{error}</p> : <p className="empty">{t("tele.collecting")}</p>}
       </div>
     );
 
-  const power = powerProblems(t);
+  const power = powerProblems(tel, t);
   const memUsed =
-    t.mem_total_kb && t.mem_available_kb != null ? t.mem_total_kb - t.mem_available_kb : null;
+    tel.mem_total_kb && tel.mem_available_kb != null
+      ? tel.mem_total_kb - tel.mem_available_kb
+      : null;
 
   return (
     <div className="telemetry">
       <div className="tele-head">
         <div>
-          <div className="tele-model">{t.model ?? "Неизвестная плата"}</div>
+          <div className="tele-model">{tel.model ?? t("tele.unknownBoard")}</div>
           <div className="muted">
-            {t.os} · {t.kernel} · {t.arch}
+            {tel.os} · {tel.kernel} · {tel.arch}
           </div>
         </div>
-        <div className="muted">{updated && `обновлено ${updated.toLocaleTimeString()}`}</div>
+        <div className="muted">
+          {updated && t("tele.updated", { time: updated.toLocaleTimeString() })}
+        </div>
       </div>
 
       {power.now.length > 0 && (
-        <div className="notice error">
-          Сейчас: {power.now.join(", ")}. Проверьте блок питания (для Pi 5 нужен 5 В / 5 А) и
-          охлаждение.
-        </div>
+        <div className="notice error">{t("tele.now", { list: power.now.join(", ") })}</div>
       )}
       {power.now.length === 0 && power.past.length > 0 && (
-        <div className="notice warn">С момента загрузки было: {power.past.join(", ")}.</div>
+        <div className="notice warn">{t("tele.past", { list: power.past.join(", ") })}</div>
       )}
 
       <div className="tiles">
         <div className="tile">
-          <div className="tile-label">Температура CPU</div>
-          <div className="tile-value">{t.temp_c != null ? `${t.temp_c.toFixed(1)} °C` : "—"}</div>
-          {t.temp_c != null && <Meter value={t.temp_c} max={90} warn={70} bad={80} />}
+          <div className="tile-label">{t("tele.temp")}</div>
+          <div className="tile-value">
+            {tel.temp_c != null ? `${tel.temp_c.toFixed(1)} °C` : "—"}
+          </div>
+          {tel.temp_c != null && <Meter value={tel.temp_c} max={90} warn={70} bad={80} />}
         </div>
         <div className="tile">
-          <div className="tile-label">Загрузка CPU</div>
+          <div className="tile-label">{t("tele.cpu")}</div>
           <div className="tile-value">
-            {t.cpu_usage_pct != null ? `${Math.round(t.cpu_usage_pct)}%` : "—"}
+            {tel.cpu_usage_pct != null ? `${Math.round(tel.cpu_usage_pct)}%` : "—"}
           </div>
-          {t.cpu_usage_pct != null && (
-            <Meter value={t.cpu_usage_pct} max={100} warn={70} bad={90} />
+          {tel.cpu_usage_pct != null && (
+            <Meter value={tel.cpu_usage_pct} max={100} warn={70} bad={90} />
           )}
           <div className="muted">
-            {t.cpu_count} ядра · {t.cpu_freq_mhz} МГц
-            {t.load && ` · LA ${t.load.map((l) => l.toFixed(2)).join(" ")}`}
+            {t("tele.cores", { count: tel.cpu_count ?? "?", mhz: tel.cpu_freq_mhz ?? "?" })}
+            {tel.load && ` · LA ${tel.load.map((l) => l.toFixed(2)).join(" ")}`}
           </div>
         </div>
         <div className="tile">
-          <div className="tile-label">Память</div>
+          <div className="tile-label">{t("tele.memory")}</div>
           <div className="tile-value">
-            {memUsed != null && t.mem_total_kb
-              ? `${kbToGb(memUsed)} / ${kbToGb(t.mem_total_kb)} ГБ`
+            {memUsed != null && tel.mem_total_kb
+              ? t("tele.gb", { used: kbToGb(memUsed), total: kbToGb(tel.mem_total_kb) })
               : "—"}
           </div>
-          {memUsed != null && t.mem_total_kb && (
+          {memUsed != null && tel.mem_total_kb && (
             <Meter
               value={memUsed}
-              max={t.mem_total_kb}
-              warn={t.mem_total_kb * 0.8}
-              bad={t.mem_total_kb * 0.92}
+              max={tel.mem_total_kb}
+              warn={tel.mem_total_kb * 0.8}
+              bad={tel.mem_total_kb * 0.92}
             />
           )}
         </div>
         <div className="tile">
-          <div className="tile-label">Диск /</div>
+          <div className="tile-label">{t("tele.disk")}</div>
           <div className="tile-value">
-            {t.disk_used_kb != null && t.disk_total_kb
-              ? `${kbToGb(t.disk_used_kb)} / ${kbToGb(t.disk_total_kb)} ГБ`
+            {tel.disk_used_kb != null && tel.disk_total_kb
+              ? t("tele.gb", { used: kbToGb(tel.disk_used_kb), total: kbToGb(tel.disk_total_kb) })
               : "—"}
           </div>
-          {t.disk_used_kb != null && t.disk_total_kb && (
+          {tel.disk_used_kb != null && tel.disk_total_kb && (
             <Meter
-              value={t.disk_used_kb}
-              max={t.disk_total_kb}
-              warn={t.disk_total_kb * 0.8}
-              bad={t.disk_total_kb * 0.95}
+              value={tel.disk_used_kb}
+              max={tel.disk_total_kb}
+              warn={tel.disk_total_kb * 0.8}
+              bad={tel.disk_total_kb * 0.95}
             />
           )}
         </div>
         <div className="tile">
-          <div className="tile-label">Wi-Fi</div>
+          <div className="tile-label">{t("tele.wifi")}</div>
           <div className="tile-value">
-            {t.wifi_signal_dbm != null ? `${t.wifi_signal_dbm} дБм` : "нет"}
+            {tel.wifi_signal_dbm != null
+              ? t("tele.dbm", { value: tel.wifi_signal_dbm })
+              : t("tele.none")}
           </div>
-          {t.wifi_signal_dbm != null && (
-            <Meter value={-t.wifi_signal_dbm} max={90} warn={67} bad={75} />
+          {tel.wifi_signal_dbm != null && (
+            <Meter value={-tel.wifi_signal_dbm} max={90} warn={67} bad={75} />
           )}
-          <div className="muted">{t.wifi_connection}</div>
+          <div className="muted">{tel.wifi_connection}</div>
         </div>
         <div className="tile">
-          <div className="tile-label">Вентилятор · аптайм</div>
-          <div className="tile-value">{t.fan_rpm != null ? `${t.fan_rpm} об/мин` : "—"}</div>
+          <div className="tile-label">{t("tele.fanUptime")}</div>
+          <div className="tile-value">
+            {tel.fan_rpm != null ? t("tele.rpm", { value: tel.fan_rpm }) : "—"}
+          </div>
           <div className="muted">
-            {t.uptime_s != null && `работает ${(t.uptime_s / 3600).toFixed(1)} ч`}
+            {tel.uptime_s != null && t("tele.uptime", { hours: (tel.uptime_s / 3600).toFixed(1) })}
           </div>
         </div>
       </div>
-      <div className="muted">Адреса: {t.ip_addresses.join(", ")}</div>
+      <div className="muted">{t("tele.addresses", { list: tel.ip_addresses.join(", ") })}</div>
       {error && <p className="error">{error}</p>}
     </div>
   );

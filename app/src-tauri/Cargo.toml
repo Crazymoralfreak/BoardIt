@@ -25,9 +25,12 @@ futures-util = { version = "0.3", default-features = false, features = ["sink", 
 rand = "0.10"
 serde.workspace = true
 serde_json.workspace = true
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-autostart = "2"
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
+sys-locale = "0.3"
 tokio.workspace = true
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 tracing.workspace = true

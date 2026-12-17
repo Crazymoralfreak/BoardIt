@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { api, errorOf, type DiagResult } from "../api";
+import { useT } from "../i18n";
 
 const MARK = { ok: "✓", warn: "!", fail: "✗", skip: "–" } as const;
 
 /** "Same Wi-Fi, but I can't see my board": step-by-step checks and one diagnosis. */
 export function DiagWizard({ initial, onClose }: { initial: string; onClose: () => void }) {
+  const { t } = useT();
   const [input, setInput] = useState(initial);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<DiagResult | null>(null);
@@ -36,21 +38,18 @@ export function DiagWizard({ initial, onClose }: { initial: string; onClose: () 
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h2>Не вижу плату</h2>
-        <p className="muted">
-          BoardIt проверит сеть шаг за шагом и подскажет, что мешает подключению. На плате ничего не
-          меняется.
-        </p>
+        <h2>{t("diag.title")}</h2>
+        <p className="muted">{t("diag.intro")}</p>
         <div className="row">
           <input
             autoFocus
-            placeholder="raspberrypi.local, IP-адрес или имя профиля"
+            placeholder={t("diag.placeholder")}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && input.trim() && !running && run()}
           />
           <button className="primary" onClick={run} disabled={running || !input.trim()}>
-            {running ? "Проверяю…" : "Проверить"}
+            {running ? t("diag.running") : t("diag.run")}
           </button>
         </div>
         {error && <p className="error">{error}</p>}
@@ -81,14 +80,14 @@ export function DiagWizard({ initial, onClose }: { initial: string; onClose: () 
             <div className="row end">
               <label className="check">
                 <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} />
-                скрыть IP и MAC
+                {t("diag.hide")}
               </label>
-              <button onClick={copy}>{copied ? "Скопировано" : "Скопировать отчёт"}</button>
+              <button onClick={copy}>{copied ? t("diag.copied") : t("diag.copy")}</button>
             </div>
           </>
         )}
         <div className="row end">
-          <button onClick={onClose}>Закрыть</button>
+          <button onClick={onClose}>{t("common.close")}</button>
         </div>
       </div>
     </div>

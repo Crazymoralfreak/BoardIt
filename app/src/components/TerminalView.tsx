@@ -4,6 +4,12 @@ import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { api } from "../api";
 import type { Session } from "../session";
+import { isDark, onThemeChange } from "../app/theme";
+
+const THEMES = {
+  dark: { background: "#0d1117", foreground: "#e6edf3", cursor: "#e6edf3" },
+  light: { background: "#ffffff", foreground: "#1f2328", cursor: "#1f2328" },
+};
 
 /** xterm.js bound to a session's PTY. Output that arrived before mount is replayed. */
 export function TerminalView({ session, active }: { session: Session; active: boolean }) {
@@ -13,15 +19,15 @@ export function TerminalView({ session, active }: { session: Session; active: bo
   useEffect(() => {
     const el = host.current;
     if (!el) return;
-    const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
     const term = new Terminal({
       cursorBlink: true,
       fontFamily: '"Cascadia Mono", Consolas, "SF Mono", Menlo, monospace',
       fontSize: 13,
       scrollback: 5000,
-      theme: dark
-        ? { background: "#0d1117", foreground: "#e6edf3" }
-        : { background: "#ffffff", foreground: "#1f2328", cursor: "#1f2328" },
+      theme: isDark() ? THEMES.dark : THEMES.light,
+    });
+    const stopTheme = onThemeChange(() => {
+      term.options.theme = isDark() ? THEMES.dark : THEMES.light;
     });
     const fit = new FitAddon();
     fitRef.current = fit;
@@ -53,6 +59,7 @@ export function TerminalView({ session, active }: { session: Session; active: bo
     ro.observe(el);
     term.focus();
     return () => {
+      stopTheme();
       ro.disconnect();
       input.dispose();
       resized.dispose();

@@ -3,6 +3,7 @@
 mod conn;
 mod desktop;
 mod error;
+mod shell;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,6 +24,7 @@ use error::{UiError, UiResult};
 
 pub struct AppState {
     data_dir: PathBuf,
+    shell: shell::Shell,
     policy: HostKeyPolicy,
     own_key: PathBuf,
     store: Mutex<ProfileStore>,
@@ -32,23 +34,6 @@ pub struct AppState {
     disc_channel: Arc<Mutex<Option<Channel<DiscEvent>>>>,
     devices: Arc<Mutex<Vec<(String, Device)>>>,
     cancel: Arc<AtomicBool>,
-}
-
-#[derive(Serialize)]
-struct AppInfo {
-    version: &'static str,
-    log_dir: Option<String>,
-    data_dir: String,
-}
-
-/// Version and log location, shown in the status bar.
-#[tauri::command]
-fn app_info(state: State<'_, AppState>) -> AppInfo {
-    AppInfo {
-        version: env!("CARGO_PKG_VERSION"),
-        log_dir: boardit_core::paths::log_dir().map(|p| p.display().to_string()),
-        data_dir: state.data_dir.display().to_string(),
-    }
 }
 
 // ---------- discovery (stage 2) ----------
@@ -150,7 +135,11 @@ fn profiles_list(state: State<'_, AppState>) -> Vec<Profile> {
 }
 
 #[tauri::command]
-async fn profile_save(state: State<'_, AppState>, profile: Profile) -> UiResult<()> {
+async fn profile_save(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    profile: Profile,
+) -> UiResult<()> {
     {
         let mut store = state.store.lock().expect("store");
         store.upsert(profile);
@@ -159,14 +148,19 @@ async fn profile_save(state: State<'_, AppState>, profile: Profile) -> UiResult<
     if let Some(d) = state.discovery.lock().await.as_ref() {
         d.set_hostnames(discovery_hostnames(&state.store.lock().expect("store")));
     }
+    shell::tray::refresh(&app);
     Ok(())
 }
 
 #[tauri::command]
-fn profile_delete(state: State<'_, AppState>, id: String) -> UiResult<()> {
-    let mut store = state.store.lock().expect("store");
-    store.remove(&id);
-    Ok(store.save()?)
+fn profile_delete(app: tauri::AppHandle, state: State<'_, AppState>, id: String) -> UiResult<()> {
+    {
+        let mut store = state.store.lock().expect("store");
+        store.remove(&id);
+        store.save()?;
+    }
+    shell::tray::refresh(&app);
+    Ok(())
 }
 
 // ---------- connections, terminal, files, telemetry (stages 3–4) ----------
@@ -493,6 +487,7 @@ pub fn run() {
     let state = AppState {
         policy: HostKeyPolicy::standard(&data_dir, false),
         own_key: boardit_ssh::keygen::key_path(&data_dir),
+        shell: shell::Shell::load(data_dir.clone()),
         data_dir,
         store: Mutex::new(store),
         conns: Conns::default(),
@@ -503,11 +498,33 @@ pub fn run() {
     };
 
     tauri::Builder::default()
+        // Has to be the first plugin: a second copy hands over to the running one and exits.
+        .plugin(tauri_plugin_single_instance::init(
+            |app, arguments, _cwd| {
+                shell::second_instance(app, &arguments);
+            },
+        ))
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![shell::AUTOSTART_FLAG]),
+        ))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .manage(state)
+        .setup(|app| {
+            shell::setup(app.handle());
+            Ok(())
+        })
+        .on_window_event(shell::window::on_event)
         .invoke_handler(tauri::generate_handler![
-            app_info,
+            shell::app_info,
+            shell::settings_get,
+            shell::settings_set,
+            shell::zoom_step,
+            shell::changelog,
+            shell::reveal_logs,
+            shell::reveal_data,
+            shell::app_quit,
             discovery_start,
             discovery_rescan,
             profiles_list,

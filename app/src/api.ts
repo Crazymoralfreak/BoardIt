@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { currentLanguage, type Language } from "./i18n/translate";
 
 export type SshStatus = "unknown" | "available" | "disabled" | "auth_required";
 
@@ -43,8 +44,35 @@ export function errorOf(e: unknown): UiError {
 
 export interface AppInfo {
   version: string;
-  log_dir: string | null;
-  data_dir: string;
+  language: Language;
+  systemLanguage: Language;
+  platform: "windows" | "macos" | "linux";
+  logDir: string | null;
+  dataDir: string;
+}
+
+export type Theme = "system" | "light" | "dark";
+export type Accent = "raspberry" | "emerald" | "blue" | "violet" | "amber" | "graphite";
+export const ACCENTS: Accent[] = ["raspberry", "emerald", "blue", "violet", "amber", "graphite"];
+
+export interface Settings {
+  language: "" | Language;
+  theme: Theme;
+  accent: Accent;
+  uiScale: number;
+  closeToTray: boolean;
+  startMinimized: boolean;
+  autostart: boolean;
+  checkUpdates: boolean;
+  updateChannel: "stable" | "beta";
+  seenVersion: string;
+  skippedVersion: string;
+  windowRemembered: boolean;
+  windowWidth: number;
+  windowHeight: number;
+  windowX: number;
+  windowY: number;
+  windowMaximized: boolean;
 }
 
 export type DiscEvent =
@@ -198,6 +226,12 @@ function channel<T>(on: (v: T) => void): Channel<T> {
 
 export const api = {
   appInfo: () => invoke<AppInfo>("app_info"),
+  settingsGet: () => invoke<Settings>("settings_get"),
+  settingsSet: (settings: Settings) => invoke<Settings>("settings_set", { settings }),
+  zoomStep: (direction: -1 | 0 | 1) => invoke<number>("zoom_step", { direction }),
+  changelog: () => invoke<string>("changelog"),
+  revealLogs: () => invoke<void>("reveal_logs"),
+  revealData: () => invoke<void>("reveal_data"),
   discoveryStart: (on: (e: DiscEvent) => void) =>
     invoke<void>("discovery_start", { onEvent: channel(on) }),
   rescan: () => invoke<void>("discovery_rescan"),
@@ -238,9 +272,14 @@ export const api = {
     invoke<Device | null>("provision_wait", { hostname, timeoutS }),
 };
 
+const BYTE_UNITS = {
+  ru: ["Б", "КБ", "МБ", "ГБ", "ТБ"],
+  en: ["B", "KB", "MB", "GB", "TB"],
+};
+
 export function formatBytes(n: number): string {
-  if (n < 1024) return `${n} Б`;
-  const units = ["КБ", "МБ", "ГБ", "ТБ"];
+  const [b, ...units] = BYTE_UNITS[currentLanguage()];
+  if (n < 1024) return `${n} ${b}`;
   let v = n / 1024;
   let i = 0;
   while (v >= 1024 && i < units.length - 1) {

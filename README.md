@@ -50,6 +50,16 @@ a second and BoardIt reconnects by itself.
 **Новая плата** downloads Raspberry Pi OS, writes it to an SD card and pre-configures the user,
 Wi-Fi and SSH, so the board shows up in BoardIt on first boot.
 
+### Settings
+
+The ⚙ button opens settings: language (Russian or English), light or dark theme, accent colour,
+interface scale (also Ctrl+= / Ctrl+− / Ctrl+0), start with the system, keep running in the tray
+when the window is closed, and update checks. BoardIt remembers the window size and position.
+Only one copy runs at a time: starting it again brings the open window to the front.
+The tray icon lists your boards for a one-click connect.
+
+![Settings](docs/screenshots/settings.jpg)
+
 ## Layout
 
 - `crates/boardit-core` — device model, profiles, logging with secret redaction, app paths

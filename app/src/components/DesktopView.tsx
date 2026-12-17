@@ -3,6 +3,7 @@ import RFB from "@novnc/novnc";
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { api, errorOf } from "../api";
 import type { Session } from "../session";
+import { useT } from "../i18n";
 
 type Phase = "starting" | "connecting" | "connected" | "reconnecting" | "closed" | "error";
 
@@ -14,6 +15,7 @@ const MAX_RETRIES = 3;
  * board through this tab's SSH connection (see src-tauri/src/desktop.rs).
  */
 export function DesktopView({ session, active }: { session: Session; active: boolean }) {
+  const { t } = useT();
   const id = session.info.id;
   const screen = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
@@ -140,16 +142,16 @@ export function DesktopView({ session, active }: { session: Session; active: boo
 
   const status =
     phase === "starting"
-      ? "Запускаю wayvnc на плате…"
+      ? t("desk.starting")
       : phase === "connecting"
-        ? "Подключаюсь к экрану…"
+        ? t("desk.connecting")
         : phase === "connected"
-          ? name || "Экран платы"
+          ? name || t("desk.screen")
           : phase === "reconnecting"
-            ? "Картинка прервалась, подключаюсь снова…"
+            ? t("desk.reconnecting")
             : phase === "closed"
-              ? "Экран отключён"
-              : "Экран недоступен";
+              ? t("desk.closed")
+              : t("desk.unavailable");
 
   return (
     <div className="desk" ref={frame}>
@@ -163,13 +165,13 @@ export function DesktopView({ session, active }: { session: Session; active: boo
             checked={viewOnly}
             onChange={(e) => setViewOnly(e.target.checked)}
           />
-          Только просмотр
+          {t("desk.viewOnly")}
         </label>
         <button onClick={() => setFit((f) => !f)} disabled={phase !== "connected"}>
-          {fit ? "1:1" : "По окну"}
+          {fit ? t("desk.oneToOne") : t("desk.fit")}
         </button>
         <button onClick={fullscreen} disabled={phase !== "connected"}>
-          Во весь экран
+          {t("desk.fullscreen")}
         </button>
         {(phase === "closed" || phase === "error") && (
           <button
@@ -179,13 +181,13 @@ export function DesktopView({ session, active }: { session: Session; active: boo
               setAttempt((a) => a + 1);
             }}
           >
-            Подключить снова
+            {t("desk.reconnect")}
           </button>
         )}
       </div>
       {error && (
         <div className="desk-error">
-          <strong>Не удалось открыть экран.</strong> {error.message}
+          <strong>{t("desk.failed")}</strong> {error.message}
         </div>
       )}
       <div className="desk-screen" ref={screen} hidden={phase === "error"} />

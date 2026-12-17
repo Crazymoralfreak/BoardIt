@@ -10,6 +10,7 @@ import {
   type OsImage,
   type PhaseProgress,
 } from "../api";
+import { useT } from "../i18n";
 
 type Mode = "flash" | "existing";
 type Step = "source" | "settings" | "work" | "wait" | "done";
@@ -21,9 +22,9 @@ const BOARDS = [
 ];
 
 const PHASE = {
-  download: "Скачивание образа",
-  verify: "Проверка",
-  write: "Запись на карту",
+  download: "wizard.phaseDownload",
+  verify: "wizard.phaseVerify",
+  write: "wizard.phaseWrite",
 } as const;
 
 /** Cold start (FR 3.3): card → first-boot config → wait for the board on the network. */
@@ -34,6 +35,7 @@ export function NewBoardWizard({
   onClose: () => void;
   onConnect: (d: Device, user: string) => void;
 }) {
+  const { t } = useT();
   const [step, setStep] = useState<Step>("source");
   const [mode, setMode] = useState<Mode>("existing");
   const [board, setBoard] = useState(BOARDS[0].id);
@@ -131,21 +133,18 @@ export function NewBoardWizard({
     try {
       let dir = target;
       if (mode === "flash") {
-        if (!image || !disk) throw new Error("не выбран образ или карта");
-        setStatus("Подготовка образа");
+        if (!image || !disk) throw new Error(t("wizard.noSelection"));
+        setStatus(t("wizard.preparing"));
         const path = await api.downloadImage(image, setProgress);
-        setStatus("Запись");
+        setStatus(t("wizard.writing"));
         await api.flash(disk.token, path, setProgress);
         setProgress(null);
-        setStatus("Ищу загрузочный раздел карты");
+        setStatus(t("wizard.findingBootfs"));
         dir = await findBootfs();
-        if (!dir)
-          throw new Error(
-            "Windows не подключила раздел bootfs. Выньте и снова вставьте карту, затем выберите «Карта уже записана».",
-          );
+        if (!dir) throw new Error(t("wizard.bootfsMissing"));
       }
-      if (!dir) throw new Error("не выбран загрузочный раздел");
-      setStatus("Записываю настройки первой загрузки");
+      if (!dir) throw new Error(t("wizard.noBootfsChosen"));
+      setStatus(t("wizard.writingSettings"));
       await api.configure(dir.path, settings());
       setStep("wait");
     } catch (e) {
@@ -158,16 +157,14 @@ export function NewBoardWizard({
 
   const wait = async () => {
     setError(null);
-    setStatus("Жду, пока плата загрузится и подключится к сети (до 5 минут)…");
+    setStatus(t("wizard.waiting"));
     try {
       const d = await api.waitForBoard(s.hostname, 300);
       if (d) {
         setFound(d);
         setStep("done");
       } else {
-        setError(
-          "Плата не появилась за 5 минут. Проверьте питание и Wi-Fi, затем запустите «Не вижу плату».",
-        );
+        setError(t("wizard.notFound"));
       }
     } catch (e) {
       setError(errorOf(e).message);
@@ -179,7 +176,11 @@ export function NewBoardWizard({
   const confirmFlash = () => {
     if (!disk) return;
     const sure = window.confirm(
-      `Все данные на «${disk.name}» (${formatBytes(disk.size)}, ${disk.mounts.join(" ") || disk.device}) будут уничтожены. Продолжить?`,
+      t("wizard.eraseAsk", {
+        name: disk.name,
+        size: formatBytes(disk.size),
+        where: disk.mounts.join(" ") || disk.device,
+      }),
     );
     if (sure) setStep("settings");
   };
@@ -187,7 +188,7 @@ export function NewBoardWizard({
   return (
     <div className="modal-backdrop">
       <div className="modal wide">
-        <h2>Новая плата</h2>
+        <h2>{t("wizard.title")}</h2>
 
         {step === "source" && (
           <>
@@ -196,22 +197,16 @@ export function NewBoardWizard({
                 className={mode === "existing" ? "on" : ""}
                 onClick={() => setMode("existing")}
               >
-                Карта уже записана
+                {t("wizard.existing")}
               </button>
               <button className={mode === "flash" ? "on" : ""} onClick={() => setMode("flash")}>
-                Записать образ (эксп.)
+                {t("wizard.flash")}
               </button>
             </div>
             {mode === "existing" ? (
               <>
-                <p className="muted">
-                  Запишите Raspberry Pi OS на карту (например, Raspberry Pi Imager без настроек),
-                  вставьте её в компьютер. BoardIt допишет настройки: имя, пользователя, Wi-Fi, SSH
-                  и ваш ключ.
-                </p>
-                {bootfs?.length === 0 && (
-                  <p className="notice warn">Загрузочный раздел карты не найден.</p>
-                )}
+                <p className="muted">{t("wizard.existingIntro")}</p>
+                {bootfs?.length === 0 && <p className="notice warn">{t("wizard.noBootfs")}</p>}
                 {bootfs?.map((b) => (
                   <label key={b.path} className="radio">
                     <input
@@ -221,28 +216,25 @@ export function NewBoardWizard({
                     />
                     {b.path} ·{" "}
                     {b.format === "cloud_init" ? "Trixie (cloud-init)" : "Bookworm (custom.toml)"}
-                    {b.configured && " · уже настроена, настройки будут заменены"}
+                    {b.configured && t("wizard.configured")}
                   </label>
                 ))}
                 <div className="row end">
-                  <button onClick={refreshSources}>Обновить</button>
+                  <button onClick={refreshSources}>{t("common.refresh")}</button>
                   <button
                     className="primary"
                     disabled={!target}
                     onClick={() => setStep("settings")}
                   >
-                    Далее
+                    {t("common.next")}
                   </button>
                 </div>
               </>
             ) : (
               <>
-                <p className="notice warn">
-                  Запись образа нужна с правами администратора и ещё не проверялась на реальных
-                  картах.
-                </p>
+                <p className="notice warn">{t("wizard.flashWarn")}</p>
                 <label>
-                  Плата
+                  {t("wizard.boardModel")}
                   <select
                     value={board}
                     onChange={(e) => {
@@ -259,7 +251,7 @@ export function NewBoardWizard({
                   </select>
                 </label>
                 <label>
-                  Образ
+                  {t("wizard.image")}
                   <select
                     value={image?.url ?? ""}
                     onChange={(e) =>
@@ -273,7 +265,7 @@ export function NewBoardWizard({
                     ))}
                   </select>
                 </label>
-                <div className="label">Карта</div>
+                <div className="label">{t("wizard.card")}</div>
                 {disks?.map((d) => (
                   <label key={d.token} className={`radio ${d.refusal ? "disabled" : ""}`}>
                     <input
@@ -283,13 +275,15 @@ export function NewBoardWizard({
                       onChange={() => setDisk(d)}
                     />
                     {d.name || d.device} · {formatBytes(d.size)} · {d.bus} {d.mounts.join(" ")}
-                    {d.refusal && <span className="muted"> — нельзя: {d.refusal}</span>}
+                    {d.refusal && (
+                      <span className="muted">{t("wizard.refused", { reason: d.refusal })}</span>
+                    )}
                   </label>
                 ))}
                 <div className="row end">
-                  <button onClick={refreshSources}>Обновить</button>
+                  <button onClick={refreshSources}>{t("common.refresh")}</button>
                   <button className="danger" disabled={!disk || !image} onClick={confirmFlash}>
-                    Далее
+                    {t("common.next")}
                   </button>
                 </div>
               </>
@@ -301,52 +295,49 @@ export function NewBoardWizard({
           <>
             <div className="form">
               <label>
-                Имя платы
+                {t("wizard.hostname")}
                 <input value={s.hostname} onChange={set("hostname")} />
               </label>
               <label>
-                Пользователь
+                {t("common.user")}
                 <input value={s.username} onChange={set("username")} />
               </label>
               <label>
-                Пароль (необязательно)
+                {t("wizard.passwordOptional")}
                 <input
                   type="password"
                   value={s.password}
                   onChange={set("password")}
-                  placeholder="вход только по ключу"
+                  placeholder={t("wizard.passwordHint")}
                 />
               </label>
               <label>
-                Часовой пояс
+                {t("wizard.timezone")}
                 <input value={s.timezone} onChange={set("timezone")} />
               </label>
               <label>
-                Wi-Fi (SSID)
-                <input value={s.ssid} onChange={set("ssid")} placeholder="пусто — только кабель" />
+                {t("wizard.ssid")}
+                <input value={s.ssid} onChange={set("ssid")} placeholder={t("wizard.ssidHint")} />
               </label>
               <label>
-                Пароль Wi-Fi
+                {t("wizard.wifiPassword")}
                 <input type="password" value={s.wifiPassword} onChange={set("wifiPassword")} />
               </label>
               <label>
-                Страна Wi-Fi
+                {t("wizard.country")}
                 <input value={s.country} onChange={set("country")} maxLength={2} />
               </label>
               <label className="check">
                 <input type="checkbox" checked={s.hidden} onChange={set("hidden")} />
-                скрытая сеть
+                {t("wizard.hidden")}
               </label>
             </div>
-            <p className="muted small">
-              SSH включится, вход по паролю через SSH будет выключен. На плату попадёт ключ BoardIt;
-              пароли сохраняются только в виде хэшей.
-            </p>
+            <p className="muted small">{t("wizard.settingsNote")}</p>
             {error && <p className="error">{error}</p>}
             <div className="row end">
-              <button onClick={() => setStep("source")}>Назад</button>
+              <button onClick={() => setStep("source")}>{t("common.back")}</button>
               <button className="primary" onClick={start}>
-                {mode === "flash" ? "Записать и настроить" : "Записать настройки"}
+                {mode === "flash" ? t("wizard.flashAndConfigure") : t("wizard.configure")}
               </button>
             </div>
           </>
@@ -358,8 +349,14 @@ export function NewBoardWizard({
             {progress && (
               <>
                 <div className="muted">
-                  {PHASE[progress.phase as keyof typeof PHASE] ?? progress.phase}:{" "}
-                  {formatBytes(progress.done)} из {formatBytes(progress.total)}
+                  {t("wizard.progress", {
+                    phase:
+                      progress.phase in PHASE
+                        ? t(PHASE[progress.phase as keyof typeof PHASE])
+                        : progress.phase,
+                    done: formatBytes(progress.done),
+                    total: formatBytes(progress.total),
+                  })}
                 </div>
                 <div className="meter">
                   <div
@@ -372,25 +369,22 @@ export function NewBoardWizard({
               </>
             )}
             <div className="row end">
-              <button onClick={() => api.cancelProvision()}>Отменить</button>
+              <button onClick={() => api.cancelProvision()}>{t("wizard.cancel")}</button>
             </div>
           </>
         )}
 
         {step === "wait" && (
           <>
-            <p>
-              Готово. Извлеките карту, вставьте её в плату и включите питание. Первая загрузка
-              занимает 1–3 минуты.
-            </p>
+            <p>{t("wizard.ready")}</p>
             {status && <p className="muted">{status}</p>}
             {error && <p className="error">{error}</p>}
             <div className="row end">
               {status ? (
-                <button onClick={() => api.cancelProvision()}>Отменить ожидание</button>
+                <button onClick={() => api.cancelProvision()}>{t("wizard.cancelWait")}</button>
               ) : (
                 <button className="primary" onClick={wait}>
-                  Плата включена — ждать
+                  {t("wizard.startWait")}
                 </button>
               )}
             </div>
@@ -400,18 +394,21 @@ export function NewBoardWizard({
         {step === "done" && found && (
           <>
             <p>
-              Плата <b>{found.hostname}</b> в сети: {found.addresses.join(", ")}.
+              {t("wizard.found", {
+                name: found.hostname ?? "",
+                addresses: found.addresses.join(", "),
+              })}
             </p>
             <div className="row end">
               <button className="primary" onClick={() => onConnect(found, s.username)}>
-                Подключиться
+                {t("common.connect")}
               </button>
             </div>
           </>
         )}
 
         <div className="row end">
-          <button onClick={onClose}>Закрыть</button>
+          <button onClick={onClose}>{t("common.close")}</button>
         </div>
       </div>
     </div>

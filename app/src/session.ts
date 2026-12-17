@@ -1,4 +1,5 @@
 import { api, type ConnInfo, type ConnectRequest, type TermEvent } from "./api";
+import { currentLanguage, translate } from "./i18n/translate";
 
 /**
  * A live connection: keeps terminal output in a bounded backlog so a view that
@@ -35,10 +36,11 @@ export class Session {
     } else {
       this.state = "closed";
       this.exitCode = e.code;
+      const lang = currentLanguage();
       const note =
         e.code === null
-          ? "\r\n\x1b[33m[соединение потеряно]\x1b[0m\r\n"
-          : `\r\n\x1b[90m[сеанс завершён, код ${e.code}]\x1b[0m\r\n`;
+          ? `\r\n\x1b[33m${translate(lang, "session.lost")}\x1b[0m\r\n`
+          : `\r\n\x1b[90m${translate(lang, "session.ended", { code: e.code })}\x1b[0m\r\n`;
       this.listeners.forEach((l) => l(note));
       this.backlog.push(note);
       this.stateListeners.forEach((l) => l());

@@ -3,6 +3,7 @@ import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { downloadDir, join as joinLocal } from "@tauri-apps/api/path";
 import { api, errorOf, formatBytes, type FileEntry } from "../api";
 import type { Session } from "../session";
+import { useT } from "../i18n";
 
 function parent(path: string): string {
   const t = path.replace(/\/+$/, "");
@@ -24,6 +25,7 @@ function NamePrompt({
   initial: string;
   onDone: (value: string | null) => void;
 }) {
+  const { t } = useT();
   const [value, setValue] = useState(initial);
   const ok = value.trim() !== "" && !value.includes("/");
   return (
@@ -42,7 +44,7 @@ function NamePrompt({
         </div>
         <div className="row end">
           <button type="button" onClick={() => onDone(null)}>
-            Отмена
+            {t("common.cancel")}
           </button>
           <button className="primary" type="submit" disabled={!ok}>
             OK
@@ -59,6 +61,7 @@ function baseName(local: string): string {
 
 /** SFTP file browser: navigate, download, upload, create folder, rename, delete. */
 export function FilesView({ session }: { session: Session }) {
+  const { t } = useT();
   const id = session.info.id;
   const [dir, setDir] = useState<string | null>(null);
   const [entries, setEntries] = useState<FileEntry[]>([]);
@@ -114,7 +117,7 @@ export function FilesView({ session }: { session: Session }) {
       .catch(() => f.name);
     const local = await save({ defaultPath });
     if (!local) return;
-    await run(`Скачивание ${f.name}`, (p) =>
+    await run(t("files.downloading", { name: f.name }), (p) =>
       api.download(id, f.path, local, (x) => p(x.done, x.total)),
     );
   };
@@ -125,7 +128,7 @@ export function FilesView({ session }: { session: Session }) {
     if (!picked) return;
     for (const local of Array.isArray(picked) ? picked : [picked]) {
       const name = baseName(local);
-      await run(`Загрузка ${name}`, (p) =>
+      await run(t("files.uploading", { name }), (p) =>
         api.upload(id, local, join(dir, name), (x) => p(x.done, x.total)),
       );
     }
@@ -134,28 +137,33 @@ export function FilesView({ session }: { session: Session }) {
   const mkdir = () => {
     if (!dir) return;
     setPrompt({
-      title: "Новая папка",
+      title: t("files.newFolder"),
       initial: "",
-      then: (name) => void run("Создание папки", () => api.mkdir(id, join(dir, name))),
+      then: (name) => void run(t("files.creating"), () => api.mkdir(id, join(dir, name))),
     });
   };
 
   const rename = (f: FileEntry) =>
     setPrompt({
-      title: `Переименовать «${f.name}»`,
+      title: t("files.renameTitle", { name: f.name }),
       initial: f.name,
       then: (name) => {
         if (name !== f.name)
-          void run("Переименование", () => api.rename(id, f.path, join(parent(f.path), name)));
+          void run(t("files.renaming"), () => api.rename(id, f.path, join(parent(f.path), name)));
       },
     });
 
   const remove = async (f: FileEntry) => {
     const sure = await ask(
-      `Удалить «${f.name}»${f.is_dir ? " (папка должна быть пустой)" : ""}? Это нельзя отменить.`,
-      { title: "Удаление на плате", kind: "warning", okLabel: "Удалить", cancelLabel: "Отмена" },
+      t(f.is_dir ? "files.deleteAskDir" : "files.deleteAsk", { name: f.name }),
+      {
+        title: t("files.deleteTitle"),
+        kind: "warning",
+        okLabel: t("common.delete"),
+        cancelLabel: t("common.cancel"),
+      },
     );
-    if (sure) await run("Удаление", () => api.remove(id, f.path));
+    if (sure) await run(t("files.deleting"), () => api.remove(id, f.path));
   };
 
   return (
@@ -174,7 +182,7 @@ export function FilesView({ session }: { session: Session }) {
         <button
           onClick={() => dir && load(parent(dir))}
           disabled={!dir || dir === "/"}
-          title="Вверх"
+          title={t("files.up")}
         >
           ↑
         </button>
@@ -185,14 +193,14 @@ export function FilesView({ session }: { session: Session }) {
           onKeyDown={(e) => e.key === "Enter" && dir && load(dir)}
           spellCheck={false}
         />
-        <button onClick={() => dir && load(dir)} title="Обновить">
+        <button onClick={() => dir && load(dir)} title={t("common.refresh")}>
           ⟳
         </button>
         <button onClick={upload} disabled={!!busy}>
-          Загрузить…
+          {t("files.upload")}
         </button>
         <button onClick={mkdir} disabled={!!busy}>
-          Папка
+          {t("files.folder")}
         </button>
       </div>
       {busy && <div className="notice">{busy}</div>}
@@ -201,10 +209,10 @@ export function FilesView({ session }: { session: Session }) {
         <table>
           <thead>
             <tr>
-              <th>Имя</th>
-              <th className="num">Размер</th>
-              <th>Изменён</th>
-              <th>Права</th>
+              <th>{t("files.name")}</th>
+              <th className="num">{t("files.size")}</th>
+              <th>{t("files.modified")}</th>
+              <th>{t("files.mode")}</th>
               <th />
             </tr>
           </thead>
@@ -225,14 +233,14 @@ export function FilesView({ session }: { session: Session }) {
                 <td className="mono">{f.mode}</td>
                 <td className="row-actions">
                   {!f.is_dir && (
-                    <button onClick={() => download(f)} title="Скачать">
+                    <button onClick={() => download(f)} title={t("files.download")}>
                       ⬇
                     </button>
                   )}
-                  <button onClick={() => rename(f)} title="Переименовать">
+                  <button onClick={() => rename(f)} title={t("files.rename")}>
                     ✎
                   </button>
-                  <button onClick={() => remove(f)} title="Удалить">
+                  <button onClick={() => remove(f)} title={t("common.delete")}>
                     🗑
                   </button>
                 </td>
@@ -240,7 +248,7 @@ export function FilesView({ session }: { session: Session }) {
             ))}
           </tbody>
         </table>
-        {dir && entries.length === 0 && !error && <p className="empty">Папка пуста</p>}
+        {dir && entries.length === 0 && !error && <p className="empty">{t("files.empty")}</p>}
       </div>
     </div>
   );

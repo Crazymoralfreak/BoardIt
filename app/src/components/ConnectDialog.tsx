@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ConnectRequest } from "../api";
+import { useT } from "../i18n";
 
 export type DialogMode =
   { kind: "manual" } | { kind: "password"; req: ConnectRequest; message: string };
@@ -17,6 +18,7 @@ export function ConnectDialog({
   onSubmit: (req: ConnectRequest) => void;
   onClose: () => void;
 }) {
+  const { t } = useT();
   const base = mode.kind === "password" ? mode.req : undefined;
   const [host, setHost] = useState(base?.host ?? "");
   const [user, setUser] = useState(base?.user ?? "");
@@ -43,46 +45,43 @@ export function ConnectDialog({
       <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
         {mode.kind === "manual" ? (
           <>
-            <h2>Подключиться по адресу</h2>
+            <h2>{t("connect.manualTitle")}</h2>
             <div className="form">
               <label>
-                Адрес
+                {t("connect.address")}
                 <input
                   autoFocus
                   value={host}
                   onChange={(e) => setHost(e.target.value)}
-                  placeholder="192.168.0.42, pi.local или alias из ~/.ssh/config"
+                  placeholder={t("connect.addressHint")}
                 />
               </label>
               <label>
-                Пользователь
+                {t("common.user")}
                 <input
                   value={user}
                   onChange={(e) => setUser(e.target.value)}
-                  placeholder="из ~/.ssh/config или ваш логин"
+                  placeholder={t("connect.userHint")}
                 />
               </label>
               <label>
-                Порт
+                {t("connect.port")}
                 <input value={port} onChange={(e) => setPort(e.target.value)} inputMode="numeric" />
               </label>
             </div>
           </>
         ) : (
           <>
-            <h2>Нужен пароль</h2>
+            <h2>{t("connect.passwordTitle")}</h2>
             <p className="muted">{mode.message}</p>
-            <p className="muted small">
-              Пароль используется один раз: BoardIt установит на плату свой ключ, дальше вход будет
-              без пароля. Пароль не сохраняется.
-            </p>
+            <p className="muted small">{t("connect.passwordNote")}</p>
             <div className="form">
               <label>
-                Пользователь
+                {t("common.user")}
                 <input value={user} onChange={(e) => setUser(e.target.value)} />
               </label>
               <label>
-                Пароль
+                {t("common.password")}
                 <input
                   autoFocus
                   type="password"
@@ -95,14 +94,14 @@ export function ConnectDialog({
         )}
         <div className="row end">
           <button type="button" onClick={onClose}>
-            Отмена
+            {t("common.cancel")}
           </button>
           <button
             className="primary"
             type="submit"
             disabled={mode.kind === "manual" ? !host.trim() : !password}
           >
-            Подключиться
+            {t("common.connect")}
           </button>
         </div>
       </form>
