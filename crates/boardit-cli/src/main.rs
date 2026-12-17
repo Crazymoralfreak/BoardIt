@@ -1,6 +1,8 @@
 //! `boardit` — command-line front end to the same crates the desktop app uses.
 //! Every feature gets a subcommand here first, so it can be debugged and tested without the UI.
 
+mod commands;
+
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 
@@ -27,34 +29,79 @@ struct Cli {
 enum Command {
     /// Show version and where BoardIt keeps its data and logs.
     Info,
+    /// Find boards on the local network.
+    Scan {
+        /// How long to listen.
+        #[arg(short, long, default_value_t = 6)]
+        seconds: u64,
+        /// Show every SSH-capable host, not only Raspberry Pi.
+        #[arg(long)]
+        all: bool,
+        /// Skip the TCP sweep of the subnet (mDNS + ARP table only).
+        #[arg(long)]
+        no_sweep: bool,
+    },
+    /// Resolve a `.local` name with BoardIt's own mDNS client.
+    Resolve { name: String },
+    /// Diagnose why a board is not reachable ("I can't see my board").
+    Diag {
+        target: String,
+        /// Mask IP and MAC addresses in the report.
+        #[arg(long)]
+        hide_addresses: bool,
+    },
+    /// New-board preparation (cold start): images, cards, first-boot config.
+    #[command(subcommand)]
+    Provision(commands::ProvisionCmd),
+    /// Saved profiles.
+    #[command(subcommand)]
+    Profiles(commands::ProfilesCmd),
+    /// Run a command on a board: `boardit exec garden-pi -- uname -a`.
+    Exec {
+        /// Profile name, ssh alias or [user@]host[:port].
+        target: String,
+        #[arg(trailing_var_arg = true, required = true)]
+        command: Vec<String>,
+    },
+    /// Live telemetry of a board (temperature, throttling, CPU, memory, disk, Wi-Fi).
+    Telemetry { target: String },
+    /// Files over SFTP.
+    #[command(subcommand)]
+    Files(commands::FilesCmd),
+    /// Open a PTY shell, type `input`, print what the board answers (smoke test for the terminal).
+    ShellCheck {
+        target: String,
+        #[arg(default_value = "echo boardit-pty-ok; tty; exit")]
+        input: String,
+    },
 }
 
-fn main() -> Result<()> {
+#[tokio::main]
+async fn main() -> Result<()> {
     let cli = Cli::parse();
-
     let level = if cli.verbose { "debug" } else { "warn" };
     let _log = boardit_core::logging::init("boardit-cli", None, level);
+    let ctx = commands::Ctx::load()?;
 
     match cli.command {
-        Command::Info => info(cli.json),
+        Command::Info => commands::info(&ctx, cli.json),
+        Command::Scan {
+            seconds,
+            all,
+            no_sweep,
+        } => commands::scan(seconds, all, no_sweep, cli.json).await,
+        Command::Resolve { name } => commands::resolve(&name).await,
+        Command::Diag {
+            target,
+            hide_addresses,
+        } => commands::diag(&ctx, &target, hide_addresses, cli.json).await,
+        Command::Provision(cmd) => commands::provision(&ctx, cmd, cli.json).await,
+        Command::Profiles(cmd) => commands::profiles(ctx, cmd, cli.json),
+        Command::Exec { target, command } => {
+            commands::exec(&ctx, &target, &command.join(" ")).await
+        }
+        Command::Telemetry { target } => commands::telemetry(&ctx, &target, cli.json).await,
+        Command::Files(cmd) => commands::files(&ctx, cmd, cli.json).await,
+        Command::ShellCheck { target, input } => commands::shell_check(&ctx, &target, &input).await,
     }
-}
-
-fn info(json: bool) -> Result<()> {
-    let version = env!("CARGO_PKG_VERSION");
-    let data = boardit_core::paths::data_dir();
-    let logs = boardit_core::paths::log_dir();
-    if json {
-        let v = serde_json::json!({ "version": version, "data_dir": data, "log_dir": logs });
-        println!("{}", serde_json::to_string_pretty(&v)?);
-    } else {
-        let show = |p: Option<std::path::PathBuf>| {
-            p.map(|p| p.display().to_string())
-                .unwrap_or_else(|| "<unknown>".into())
-        };
-        println!("boardit {version}");
-        println!("data: {}", show(data));
-        println!("logs: {}", show(logs));
-    }
-    Ok(())
 }

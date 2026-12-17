@@ -4,5 +4,6 @@
 pub mod device;
 pub mod logging;
 pub mod paths;
+pub mod profiles;
 
 pub use device::{Device, DeviceId, DiscoverySource, MacAddr, SshStatus, Tier, Transport};

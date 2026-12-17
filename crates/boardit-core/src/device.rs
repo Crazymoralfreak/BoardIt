@@ -98,6 +98,8 @@ pub enum DiscoverySource {
     Mdns,
     HostnameProbe,
     Arp,
+    /// Polite TCP sweep of the local subnet (port 22).
+    Scan,
     Ble,
     Usb,
     Manual,
@@ -137,6 +139,15 @@ pub struct Device {
     pub transport: Option<Transport>,
     pub sources: Vec<DiscoverySource>,
     pub ssh: SshStatus,
+    /// First line the SSH server sent, e.g. `SSH-2.0-OpenSSH_10.0p2 Debian-7`.
+    #[serde(default)]
+    pub ssh_banner: Option<String>,
+    /// MAC vendor prefix or hostname says this is a Raspberry Pi.
+    #[serde(default)]
+    pub is_raspberry_pi: bool,
+    /// mDNS service types seen, e.g. `_ssh._tcp`.
+    #[serde(default)]
+    pub services: Vec<String>,
     pub tier: Tier,
     /// Unix time in milliseconds when any channel last saw the device.
     pub last_seen_ms: Option<u64>,
@@ -157,6 +168,9 @@ impl Device {
             transport: None,
             sources: Vec::new(),
             ssh: SshStatus::Unknown,
+            ssh_banner: None,
+            is_raspberry_pi: false,
+            services: Vec::new(),
             tier: Tier::Tier0,
             last_seen_ms: None,
         }
