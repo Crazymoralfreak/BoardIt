@@ -1,0 +1,20 @@
+[package]
+name = "boardit-discovery"
+description = "Zero-config discovery of Raspberry Pi boards: mDNS, ARP/OUI, hostname probes, SSH probe"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+boardit-core.workspace = true
+mdns-sd = "0.23"
+netdev = "0.48"
+regex.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

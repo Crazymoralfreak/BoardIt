@@ -1,0 +1,21 @@
+[package]
+name = "boardit-core"
+description = "BoardIt domain model and shared infrastructure (logging, paths)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+directories.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-appender.workspace = true
+tracing-subscriber.workspace = true
+
+
+[lints]
+workspace = true

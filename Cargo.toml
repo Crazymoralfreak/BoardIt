@@ -1,0 +1,45 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "app/src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/Crazymoralfreak/BoardIt"
+
+[workspace.dependencies]
+boardit-core = { path = "crates/boardit-core" }
+boardit-diag = { path = "crates/boardit-diag" }
+boardit-discovery = { path = "crates/boardit-discovery" }
+boardit-gpio = { path = "crates/boardit-gpio" }
+boardit-mcp = { path = "crates/boardit-mcp" }
+boardit-provision = { path = "crates/boardit-provision" }
+boardit-recipes = { path = "crates/boardit-recipes" }
+boardit-ssh = { path = "crates/boardit-ssh" }
+boardit-telemetry = { path = "crates/boardit-telemetry" }
+anyhow = "1"
+clap = { version = "4.6", features = ["derive", "env"] }
+directories = "6"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+tracing-appender = "0.2.6"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "fmt"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# https://tauri.app/concept/size/#cargo-configuration
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

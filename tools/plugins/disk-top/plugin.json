@@ -1,0 +1,12 @@
+{
+  "title": "Biggest folders",
+  "icon": "🗂",
+  "description": "The largest folders under a path on the board (du).",
+  "script": "run.sh",
+  "output": "table",
+  "risk": "read",
+  "params": [
+    { "name": "path", "label": "Folder", "kind": "path", "default": "~" },
+    { "name": "count", "label": "How many", "kind": "int", "min": 1, "max": 50, "default": "10" }
+  ]
+}

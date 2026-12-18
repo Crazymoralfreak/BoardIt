@@ -1,0 +1,19 @@
+[package]
+name = "boardit-diag"
+description = "\"I can't see my board\" diagnostics: gather facts, explain the cause"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+boardit-core.workspace = true
+boardit-discovery.workspace = true
+boardit-ssh.workspace = true
+regex.workspace = true
+serde.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,8 @@
+/target/
+app/src-tauri/gen/schemas
+*.log
+logs/
+.DS_Store
+.idea/
+__pycache__/
+*.pyc

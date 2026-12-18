@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>BoardIt remote</title>
+<link rel="stylesheet" href="/xterm.css">
+<style>
+  :root { color-scheme: light dark; --bg: #f6f6f8; --fg: #1b1b1f; --muted: #6b6b75; --card: #fff; --line: #0001; --acc: #c2185b; --ok: #2e7d32; --bad: #c62828; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #151518; --fg: #ececf1; --muted: #9a9aa5; --card: #1f1f24; --line: #fff2; --acc: #f06292; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--fg); padding-bottom: env(safe-area-inset-bottom); }
+  header { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center; padding: 10px 12px; background: var(--card); border-bottom: 1px solid var(--line); }
+  header b { flex: 1; }
+  .pill { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--line); }
+  .pill.control { background: var(--acc); color: #fff; }
+  nav { display: flex; gap: 4px; padding: 8px 12px; overflow-x: auto; }
+  nav button, .btn { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 8px; padding: 8px 12px; font: inherit; cursor: pointer; white-space: nowrap; }
+  nav button.on { background: var(--acc); color: #fff; border-color: transparent; }
+  main { padding: 0 12px 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .bad { color: var(--bad); }
+  #term { height: 55vh; background: #000; border-radius: 8px; overflow: hidden; }
+  .pins { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+  .pin { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: var(--card); text-align: left; font: inherit; color: inherit; }
+  .pin .lv { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #8886; margin-right: 6px; }
+  .pin.hi .lv { background: var(--ok); }
+  .pin.out { border-color: var(--acc); }
+  .pin:disabled { opacity: .5; }
+  .snips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  #msg { position: fixed; left: 12px; right: 12px; bottom: 12px; padding: 10px 12px; border-radius: 10px; background: #000c; color: #fff; display: none; }
+  .gone { text-align: center; padding: 40px 16px; }
+</style>
+</head>
+<body>
+<header><b id="title">BoardIt</b><span id="mode" class="pill"></span></header>
+<nav id="boards"></nav>
+<nav id="tabs">
+  <button data-tab="state" class="on">State</button>
+  <button data-tab="term">Terminal</button>
+  <button data-tab="gpio">GPIO</button>
+</nav>
+<main id="main"></main>
+<div id="msg"></div>
+<script src="/xterm.js"></script>
+<script>
+"use strict";
+const token = location.hash.slice(1);
+history.replaceState(null, "", "/");
+const $ = (s) => document.querySelector(s);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+let ws, mode = "view", boards = [], board = null, tab = "state", seq = 0, term = null, timer = null;
+const waiting = new Map();
+const toast = (t) => { const m = $("#msg"); m.textContent = t; m.style.display = "block"; clearTimeout(m._t); m._t = setTimeout(() => (m.style.display = "none"), 3500); };
+const call = (op, extra = {}) => new Promise((res, rej) => { const id = ++seq; waiting.set(id, { res, rej }); ws.send(JSON.stringify({ op, id, ...extra })); });
+const errText = (e) => ({ view_only: "This link is view-only", denied: "Declined on the computer", locked_ui: "Unlock control in the GPIO tab on the computer first" }[e] || e);
+
+function connect() {
+  if (!token) return gone("Open the link from BoardIt: it carries the access key.");
+  ws = new WebSocket(`ws://${location.host}/ws?t=${encodeURIComponent(token)}`);
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.t === "hello") { mode = m.mode; boards = m.boards; drawHeader(); pick(boards.find((b) => !b.virtual) || boards[0]); }
+    else if (m.t === "reply") { const w = waiting.get(m.id); waiting.delete(m.id); if (w) m.ok ? w.res(m.data) : w.rej(m.error); }
+    else if (m.t === "term" && term && m.board === board?.id) { if (m.error) term.write(`\r\n[${m.error}]\r\n`); else { if (m.reset) term.reset(); term.write(m.data); } }
+    else if (m.t === "bye") gone(m.reason === "expired" ? "The link has expired." : "Access was revoked on the computer.");
+  };
+  ws.onclose = (e) => { if (!$(".gone")) gone(e.code === 1006 && !boards.length ? "The link is wrong or has expired." : "Disconnected."); };
+}
+function gone(text) { clearInterval(timer); for (const n of ["#boards", "#tabs"]) $(n).replaceChildren(); $("#main").replaceChildren(el("div", { className: "gone" }, el("p", {}, text))); }
+function drawHeader() {
+  $("#mode").textContent = mode === "control" ? "control" : "view only";
+  $("#mode").className = "pill " + mode;
+  $("#boards").replaceChildren(...boards.map((b) => { const x = el("button", { textContent: b.title }); x.onclick = () => pick(b); x.classList.toggle("on", b === board); return x; }));
+}
+function pick(b) { board = b; drawHeader(); $("#title").textContent = b ? b.title : "BoardIt"; show(tab); }
+for (const b of document.querySelectorAll("#tabs button")) b.onclick = () => show(b.dataset.tab);
+function show(t) {
+  tab = t; clearInterval(timer);
+  for (const b of document.querySelectorAll("#tabs button")) b.classList.toggle("on", b.dataset.tab === t);
+  if (term) { term.dispose(); term = null; }
+  const main = $("#main"); main.replaceChildren();
+  if (!board) return;
+  if (t === "state") stateTab(main); else if (t === "term") termTab(main); else gpioTab(main);
+}
+
+function stateTab(main) {
+  const box = el("div", { className: "card" }, "…");
+  main.append(box);
+  if (board.virtual) { box.textContent = "The virtual board has no system state: see GPIO."; return; }
+  const load = () => call("telemetry", { board: board.id }).then((d) => {
+    const row = (k, v) => el("div", { className: "row" }, el("span", { className: "grow muted", textContent: k }), el("b", { textContent: v ?? "—" }));
+    const mem = d.mem_total_kb ? `${Math.round((d.mem_total_kb - d.mem_available_kb) / 1024)} / ${Math.round(d.mem_total_kb / 1024)} MB` : null;
+    const th = d.throttled; const warn = th && (th.under_voltage_now || th.throttled_now);
+    box.replaceChildren(row("Model", d.model), row("Temperature", d.temp_c != null ? d.temp_c.toFixed(1) + " °C" : null),
+      row("CPU", d.cpu_usage_pct != null ? d.cpu_usage_pct.toFixed(0) + " %" : null), row("Memory", mem),
+      row("Uptime", d.uptime_s != null ? Math.round(d.uptime_s / 3600) + " h" : null));
+    if (warn) box.append(el("p", { className: "bad", textContent: "⚡ Under-voltage or throttling right now" }));
+  }, (e) => (box.textContent = errText(e)));
+  load(); timer = setInterval(load, 5000);
+}
+
+function termTab(main) {
+  const div = el("div", { id: "term" });
+  main.append(el("div", { className: "card" }, div));
+  if (board.virtual) { div.replaceWith(el("p", { className: "muted", textContent: "The virtual board has no terminal." })); return; }
+  term = new Terminal({ fontSize: 13, convertEol: false, disableStdin: mode !== "control", scrollback: 3000 });
+  term.open(div);
+  const fit = () => { const cw = 7.8, ch = 17; term.resize(Math.max(20, Math.floor(div.clientWidth / cw)), Math.max(8, Math.floor(div.clientHeight / ch))); };
+  fit();
+  if (mode === "control") term.onData((d) => call("input", { board: board.id, data: d }).catch((e) => toast(errText(e))));
+  ws.send(JSON.stringify({ op: "watch", board: board.id }));
+  if (mode === "control") {
+    const box = el("div", { className: "snips" });
+    main.append(el("div", { className: "card" }, el("div", { className: "muted", textContent: "Snippets" }), box));
+    call("snippets").then((list) => {
+      const mine = (Array.isArray(list) ? list : []).filter((s) => !s.profileId || s.profileId === board.profileId);
+      if (!mine.length) box.append(el("span", { className: "muted", textContent: "No snippets yet." }));
+      for (const s of mine) { const b = el("button", { className: "btn", textContent: s.name || s.command, title: s.command }); b.onclick = () => call("snippet", { board: board.id, snippet: s.id }).catch((e) => toast(errText(e))); box.append(b); }
+    });
+  }
+}
+
+function gpioTab(main) {
+  const grid = el("div", { className: "pins" });
+  main.append(el("div", { className: "card" }, el("p", { className: "muted", textContent: mode === "control" ? "Tap an output to switch it. Setting a pin as output is asked on the computer first." : "View only." }), grid));
+  const load = () => call("gpio", { board: board.id, request: { op: "state" } }).then((r) => {
+    if (!r.ok) { grid.replaceChildren(el("p", { className: "bad", textContent: errText(r.error) })); return; }
+    grid.replaceChildren(...r.state.pins.map((p) => {
+      const out = p.mode === "out";
+      const b = el("button", { className: "pin" + (p.level ? " hi" : "") + (out ? " out" : "") }, el("span", { className: "lv" }), `GPIO${p.pin}`, el("div", { className: "muted", textContent: p.locked ? "locked" : p.mode || "in" }));
+      b.disabled = mode !== "control" || !!p.locked;
+      b.onclick = async () => {
+        try {
+          const req = out ? { op: "write", pin: p.pin, value: p.level ? 0 : 1 } : { op: "output", pin: p.pin, value: 0, timeout: 600 };
+          if (!out && !confirm(`Make GPIO${p.pin} an output (LOW)? Only if nothing else drives this pin.`)) return;
+          const v = await call("gpio", { board: board.id, request: req });
+          if (!v.ok) toast(errText(v.error));
+          load();
+        } catch (e) { toast(errText(e)); }
+      };
+      return b;
+    }));
+  }, (e) => grid.replaceChildren(el("p", { className: "bad", textContent: errText(e) })));
+  load(); timer = setInterval(load, 1000);
+}
+connect();
+</script>
+</body>
+</html>
