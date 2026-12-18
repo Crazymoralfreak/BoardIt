@@ -111,38 +111,52 @@ pub fn upload(
     };
     stream.set_nonblocking(false).ok();
     stream.set_read_timeout(Some(Duration::from_secs(10))).ok();
+    // Everything the device sends: a byte count after each chunk, then "OK" once the image is
+    // checked and written. Over TCP these replies can arrive glued together (the last count
+    // and "OK" in one read), so nothing read here is thrown away.
+    let mut received = Vec::new();
     let mut sent = 0;
     for chunk in data.chunks(1460) {
         stream
             .write_all(chunk)
             .map_err(|e| OtaError::Transfer(e.to_string()))?;
         sent += chunk.len();
-        // The device answers every chunk with the byte count it has so far.
-        let _ = stream.read(&mut buf);
+        if let Ok(n) = stream.read(&mut buf) {
+            received.extend_from_slice(&buf[..n]);
+        }
         progress(sent, data.len());
     }
-    // "OK" once the image is checked and written.
     stream.set_read_timeout(Some(Duration::from_secs(30))).ok();
-    let mut tail = Vec::new();
-    while !String::from_utf8_lossy(&tail).contains("OK") {
+    while !contains_ok(&received) {
         match stream.read(&mut buf) {
             Ok(0) => break,
-            Ok(n) => tail.extend_from_slice(&buf[..n]),
+            Ok(n) => received.extend_from_slice(&buf[..n]),
             Err(e) => return Err(OtaError::Transfer(e.to_string())),
         }
     }
-    if String::from_utf8_lossy(&tail).contains("OK") {
+    if contains_ok(&received) {
         Ok(())
     } else {
         Err(OtaError::Transfer(
-            String::from_utf8_lossy(&tail).trim().to_owned(),
+            String::from_utf8_lossy(&received).trim().to_owned(),
         ))
     }
+}
+
+fn contains_ok(bytes: &[u8]) -> bool {
+    bytes.windows(2).any(|w| w == b"OK")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_ok_in_glued_replies() {
+        assert!(contains_ok(b"14602920OK"));
+        assert!(!contains_ok(b"1460"));
+        assert!(!contains_ok(b""));
+    }
 
     #[test]
     fn messages() {
@@ -175,9 +189,14 @@ mod tests {
             while got < size {
                 let n = s.read(&mut buf).unwrap();
                 got += n;
-                s.write_all(got.to_string().as_bytes()).unwrap();
+                // The last count and "OK" go out in one write, as they can on a real network.
+                let reply = if got >= size {
+                    format!("{got}OK")
+                } else {
+                    got.to_string()
+                };
+                s.write_all(reply.as_bytes()).unwrap();
             }
-            s.write_all(b"OK").unwrap();
             got
         });
         let mut last = 0;
