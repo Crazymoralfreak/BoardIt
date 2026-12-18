@@ -1,17 +1,25 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import type { End, Finding, LinkKind, PartDef, Snapshot, System } from "./api";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import type { End, Finding, LinkKind, PartDef, Snapshot, System, Wire } from "./api";
+import { PartArt, Turn } from "./art/Art";
+import { nodeArt, partArt, tagWidth, TAG_H, type Art, type ArtPin, type Dir } from "./art/geom";
 import {
   bounds,
+  captionAt,
   center,
+  footprint,
+  linkJobs,
   nodeBox,
+  obstacles,
   pinPositions,
-  pinPos,
+  powerKind,
+  term,
   wireColor,
   wiredPairs,
-  wirePath,
+  wireJobs,
   type PinPos,
   type ViewMode,
 } from "./geometry";
+import { quickPath, roundedPath, routeAll, stub, type Pt, type Rect, type Term } from "./route";
 
 export type Selection = { type: "node" | "wire" | "link"; id: string } | null;
 
@@ -44,6 +52,10 @@ interface Props {
   tool: "select" | "link";
   linkKind: LinkKind;
   russian: boolean;
+  /** Power and ground as labels at the pins instead of wires. */
+  powerLabels: boolean;
+  /** Names of every pin of the boards, not only the wired ones. */
+  allLabels: boolean;
   labels: { on: string; missing: string; offline: string; linkHint: string };
   onSelect: (s: Selection) => void;
   onMoveStart: () => void;
@@ -70,6 +82,8 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
   const [rubber, setRubber] = useState<{ from: PinPos; x: number; y: number } | null>(null);
   const [linkFrom, setLinkFrom] = useState<string | null>(null);
   const [hoverPin, setHoverPin] = useState<string | null>(null);
+  /** The node being dragged: its wires are drawn simply until it is dropped. */
+  const [dragging, setDragging] = useState<string | null>(null);
   const pressed = useRef<string | null>(null);
   const downOn = useRef<string | null>(null);
 
@@ -133,6 +147,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
         if (!d.started) {
           if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 3) return;
           d.started = true;
+          setDragging(d.id);
           p.onMoveStart();
         }
         const c = toCanvas(e.clientX, e.clientY);
@@ -145,6 +160,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
     const up = () => {
       drag.current = null;
       setRubber(null);
+      setDragging(null);
       if (pressed.current) {
         p.onSimInput(pressed.current, "release", 0);
         pressed.current = null;
@@ -254,79 +270,152 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
 
   const snap = p.snapshot;
   const sel = p.selection;
+  const layout = p.mode === "layout";
+
+  // ---------- Routing (layout view) ----------
+  const asLabel = (w: Wire) => p.powerLabels && powerKind(w, p.sys, p.defs) !== null;
+  // While a part is dragged, the routes of everything else stay put (the key leaves its
+  // position out) and its own wires go the short way until it is dropped.
+  const moving = (w: { a: string; b: string }) =>
+    !!dragging && (w.a === dragging || w.b === dragging);
+  const routeKey = layout
+    ? JSON.stringify([
+        p.sys.nodes
+          .filter((n) => n.id !== dragging)
+          .map((n) => [n.id, n.part, n.x, n.y, n.rot ?? 0, n.label]),
+        p.sys.wires.map((w) => [w.id, w.a, w.b]),
+        p.sys.links.map((l) => [l.id, l.a, l.b]),
+        p.powerLabels,
+        dragging,
+      ])
+    : "";
+  const routed = useMemo(() => {
+    if (!layout) return { wires: new Map<string, Pt[]>(), links: new Map<string, Pt[]>() };
+    const rest = { ...p.sys, nodes: p.sys.nodes.filter((n) => n.id !== dragging) };
+    const obs = obstacles(rest, p.defs);
+    // Power and ground symbols stand where their wires would be: others go round them.
+    if (p.powerLabels)
+      for (const j of wireJobs(p.sys, p.defs)) {
+        const w = p.sys.wires.find((x) => x.id === j.id)!;
+        if (!asLabel(w)) continue;
+        const kind = powerKind(w, p.sys, p.defs)!;
+        obs.push(flagBox(j.a, flagText(kind)), flagBox(j.b, flagText(kind)));
+      }
+    const wires = wireJobs(p.sys, p.defs, asLabel).filter((j) => {
+      const w = p.sys.wires.find((x) => x.id === j.id)!;
+      return !moving({ a: w.a.node, b: w.b.node });
+    });
+    const links = linkJobs(p.sys, p.defs).filter(
+      (j) => !moving(p.sys.links.find((x) => x.id === j.id)!),
+    );
+    return { wires: routeAll(wires, obs), links: routeAll(links, obs) };
+    // `routeKey` holds everything the routes depend on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeKey, p.defs]);
+  const wirePaths = new Map(routed.wires);
+  const linkPaths = new Map(routed.links);
+  if (layout && dragging) {
+    for (const j of wireJobs(p.sys, p.defs, asLabel))
+      if (!wirePaths.has(j.id)) wirePaths.set(j.id, quickPath(j.a, j.b));
+    for (const j of linkJobs(p.sys, p.defs))
+      if (!linkPaths.has(j.id)) linkPaths.set(j.id, quickPath(j.a, j.b));
+  }
+
+  const usedPins = new Set(
+    p.sys.wires.flatMap((w) => [`${w.a.node}/${w.a.pin}`, `${w.b.node}/${w.b.pin}`]),
+  );
+  const wiring = rubber !== null;
+
+  /** Ground and supply symbols where power wires are shown as labels. */
+  const flags: { key: string; t: Term; kind: "gnd" | number; color: string }[] = [];
+  if (layout && p.powerLabels) {
+    for (const w of p.sys.wires) {
+      const k = powerKind(w, p.sys, p.defs);
+      if (k === null) continue;
+      for (const e of [w.a, w.b]) {
+        const n = p.sys.nodes.find((x) => x.id === e.node);
+        const pp =
+          n && pinPositions(n, p.defs.get(n.part), "layout").find((x) => x.pin.id === e.pin);
+        if (!n || !pp) continue;
+        flags.push({
+          key: `${w.id}/${e.node}/${e.pin}`,
+          t: term(n, p.defs.get(n.part), pp),
+          kind: k,
+          color: wireColor(w, p.sys, p.defs),
+        });
+      }
+    }
+  }
+
+  const caption = (id: string) => {
+    const n = p.sys.nodes.find((x) => x.id === id)!;
+    const def = p.defs.get(n.part);
+    const st = snap?.nodes[n.id];
+    const lv = p.live.get(n.id);
+    const tags: string[] = [];
+    if (st) {
+      for (const q of def?.quantities ?? []) {
+        if (q.id === "motion" || q.id === "angle") continue;
+        const v = Number(st[q.id]);
+        if (Number.isFinite(v))
+          tags.push(`${Math.round(v * 10) / 10}${q.unit ? " " + q.unit : ""}`);
+      }
+      if (def?.sim === "pir" && Number(st.motion) > 0.5) tags.push("〰");
+    }
+    if (lv?.temp != null) tags.push(`${lv.temp.toFixed(0)} °C`);
+    return tags;
+  };
 
   return (
     <svg
       ref={svgRef}
-      className={`sys-canvas ${p.tool === "link" ? "linking" : ""}`}
+      className={`sys-canvas ${p.tool === "link" ? "linking" : ""} ${layout ? "real" : "blocks"}`}
       onMouseDown={startBg}
       onDragOver={(e) => e.preventDefault()}
       onDrop={onDrop}
     >
       <defs data-export="skip">
-        <pattern id="sys-grid" width="20" height="20" patternUnits="userSpaceOnUse">
-          <circle cx="1" cy="1" r="1" className="sys-grid-dot" />
+        {/* The dots move and scale with the view; the rect they fill always covers the canvas. */}
+        <pattern
+          id="sys-grid"
+          width="20"
+          height="20"
+          patternUnits="userSpaceOnUse"
+          patternTransform={`translate(${view.x},${view.y}) scale(${view.k})`}
+        >
+          <circle cx="1" cy="1" r={1 / Math.max(view.k, 0.5)} className="sys-grid-dot" />
         </pattern>
       </defs>
-      <rect
-        data-export="skip"
-        width="100%"
-        height="100%"
-        fill="url(#sys-grid)"
-        transform={`translate(${view.x % (20 * view.k)},${view.y % (20 * view.k)}) scale(${view.k})`}
-      />
+      <rect data-export="skip" width="100%" height="100%" fill="url(#sys-grid)" />
       <g data-export="view" transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
-        {/* Links: dashed, between node centres */}
-        {p.sys.links.map((l) => {
-          const a = p.sys.nodes.find((n) => n.id === l.a);
-          const b = p.sys.nodes.find((n) => n.id === l.b);
-          if (!a || !b) return null;
-          const ca = center(a, p.defs.get(a.part), p.mode);
-          const cb = center(b, p.defs.get(b.part), p.mode);
-          const on = sel?.type === "link" && sel.id === l.id;
-          return (
-            <g
-              key={l.id}
-              className={`sys-link link-${l.kind} ${on ? "selected" : ""}`}
-              onMouseDown={(e) => {
-                e.stopPropagation();
-                p.onSelect({ type: "link", id: l.id });
-              }}
-            >
-              <line x1={ca.x} y1={ca.y} x2={cb.x} y2={cb.y} className="sys-link-hit" />
-              <line x1={ca.x} y1={ca.y} x2={cb.x} y2={cb.y} className="sys-link-line" />
-              <text x={(ca.x + cb.x) / 2} y={(ca.y + cb.y) / 2 - 6} className="sys-link-label">
-                {l.kind.toUpperCase()}
-                {l.note ? ` · ${l.note}` : ""}
-              </text>
-            </g>
-          );
-        })}
-
-        {/* Wires */}
-        {p.mode === "layout"
-          ? p.sys.wires.map((w) => {
-              const a = pinPos(p.sys, p.defs, w.a, p.mode);
-              const b = pinPos(p.sys, p.defs, w.b, p.mode);
+        {!layout && (
+          <>
+            {p.sys.links.map((l) => {
+              const a = p.sys.nodes.find((n) => n.id === l.a);
+              const b = p.sys.nodes.find((n) => n.id === l.b);
               if (!a || !b) return null;
-              const lvl = snap?.wires[w.id];
-              const on = sel?.type === "wire" && sel.id === w.id;
-              const d = wirePath(a, b);
+              const ca = center(a, p.defs.get(a.part), p.mode);
+              const cb = center(b, p.defs.get(b.part), p.mode);
+              const on = sel?.type === "link" && sel.id === l.id;
               return (
                 <g
-                  key={w.id}
-                  className={`sys-wire ${lvl ? `lvl-${lvl}` : ""} ${on ? "selected" : ""}`}
+                  key={l.id}
+                  className={`sys-link link-${l.kind} ${on ? "selected" : ""}`}
                   onMouseDown={(e) => {
                     e.stopPropagation();
-                    p.onSelect({ type: "wire", id: w.id });
+                    p.onSelect({ type: "link", id: l.id });
                   }}
                 >
-                  <path d={d} className="sys-wire-hit" />
-                  <path d={d} className="sys-wire-line" stroke={wireColor(w, p.sys, p.defs)} />
+                  <line x1={ca.x} y1={ca.y} x2={cb.x} y2={cb.y} className="sys-link-hit" />
+                  <line x1={ca.x} y1={ca.y} x2={cb.x} y2={cb.y} className="sys-link-line" />
+                  <text x={(ca.x + cb.x) / 2} y={(ca.y + cb.y) / 2 - 8} className="sys-link-label">
+                    {l.kind.toUpperCase()}
+                    {l.note ? ` · ${l.note}` : ""}
+                  </text>
                 </g>
               );
-            })
-          : wiredPairs(p.sys).map((pr) => {
+            })}
+            {wiredPairs(p.sys).map((pr) => {
               const a = p.sys.nodes.find((n) => n.id === pr.a)!;
               const b = p.sys.nodes.find((n) => n.id === pr.b)!;
               const ca = center(a, p.defs.get(a.part), p.mode);
@@ -334,161 +423,317 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
               return (
                 <g key={`${pr.a}-${pr.b}`} className="sys-pair">
                   <line x1={ca.x} y1={ca.y} x2={cb.x} y2={cb.y} />
-                  <text x={(ca.x + cb.x) / 2} y={(ca.y + cb.y) / 2 + 14}>
-                    {pr.count} ⏤
+                  <text x={(ca.x + cb.x) / 2} y={(ca.y + cb.y) / 2 + 16}>
+                    {wiresLabel(pr.count, p.russian)}
+                  </text>
+                </g>
+              );
+            })}
+          </>
+        )}
+
+        {/* Parts */}
+        {p.sys.nodes.map((n) => {
+          const def = p.defs.get(n.part);
+          const st = snap?.nodes[n.id];
+          const lv = p.live.get(n.id);
+          const level = nodeLevel.get(n.id);
+          const selected = sel?.type === "node" && sel.id === n.id;
+          const pressable = !!snap && (def?.sim === "button" || def?.sim === "pir");
+          const cls = [
+            "sys-node",
+            `cat-${def?.category ?? "unknown"}`,
+            selected ? "selected" : "",
+            st?.on === true ? "on" : "",
+            level ? `has-${level}` : "",
+            linkFrom === n.id ? "link-from" : "",
+            lv?.missing ? "missing" : "",
+            pressable ? "pressable" : "",
+          ].join(" ");
+          const handlers = {
+            onMouseDown: (e: React.MouseEvent) => startNode(e, n.id),
+            onClick: () => {
+              if (downOn.current !== n.id) tapNode(n.id);
+              downOn.current = null;
+            },
+            onDoubleClick: () => p.onOpenNode(n.id),
+            ...(pressable
+              ? {
+                  role: "button",
+                  tabIndex: 0,
+                  "aria-label": n.label,
+                  onKeyDown: (e: React.KeyboardEvent) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      tapNode(n.id);
+                    }
+                  },
+                }
+              : {}),
+          };
+          if (!layout) {
+            const box = nodeBox(def, p.mode);
+            const name = def ? (p.russian ? def.nameRu : def.name) : n.part;
+            const tags = caption(n.id);
+            return (
+              <g key={n.id} transform={`translate(${n.x},${n.y})`} className={cls} {...handlers}>
+                <rect className="sys-node-box" width={box.w} height={box.h} rx={10} />
+                <rect className="sys-node-head" width={6} height={box.h} rx={3} />
+                <text x={18} y={26} className="sys-node-label">
+                  {n.label}
+                </text>
+                <text x={18} y={46} className="sys-node-part">
+                  {name}
+                </text>
+                {st?.on === true && (
+                  <text x={box.w - 10} y={26} className="sys-node-on" textAnchor="end">
+                    ● {p.labels.on}
+                  </text>
+                )}
+                {tags.length > 0 && (
+                  <text x={0} y={-10} className="sys-tag">
+                    {tags.join(" · ")}
+                  </text>
+                )}
+                {level && (
+                  <g transform={`translate(${box.w - 4},-4)`} className={`sys-badge ${level}`}>
+                    <circle r={9} />
+                    <text textAnchor="middle" y={4}>
+                      {level === "info" ? "i" : "!"}
+                    </text>
+                  </g>
+                )}
+                {n.binding && (
+                  <g
+                    transform="translate(-4,-4)"
+                    className={`sys-live ${lv?.online ? "online" : "offline"}`}
+                  >
+                    <circle r={6} />
+                    <title>{lv?.online ? (lv.title ?? "") : p.labels.offline}</title>
+                  </g>
+                )}
+              </g>
+            );
+          }
+          const base = partArt(def);
+          const art = nodeArt(n, def);
+          return (
+            <g key={n.id} transform={`translate(${n.x},${n.y})`} className={cls} {...handlers}>
+              <rect className="sys-part-hit" width={art.w} height={art.h} />
+              <g transform={turnTransform(base, art.rot)}>
+                <Turn.Provider value={art.rot ?? 0}>
+                  <PartArt def={def} node={n} art={base} st={st} russian={p.russian} />
+                </Turn.Provider>
+              </g>
+            </g>
+          );
+        })}
+
+        {layout && (
+          <>
+            {/* Links: dashed, around the parts */}
+            {p.sys.links.map((l) => {
+              const pts = linkPaths.get(l.id);
+              if (!pts) return null;
+              const d = roundedPath(pts, 10);
+              const on = sel?.type === "link" && sel.id === l.id;
+              const mid = pts[Math.floor(pts.length / 2)];
+              const prev = pts[Math.floor(pts.length / 2) - 1] ?? mid;
+              return (
+                <g
+                  key={l.id}
+                  className={`sys-link link-${l.kind} ${on ? "selected" : ""}`}
+                  onMouseDown={(e) => {
+                    e.stopPropagation();
+                    p.onSelect({ type: "link", id: l.id });
+                  }}
+                >
+                  <path d={d} className="sys-link-hit" />
+                  <path d={d} className="sys-link-line" />
+                  <text
+                    x={(mid.x + prev.x) / 2}
+                    y={(mid.y + prev.y) / 2 - 8}
+                    className="sys-link-label"
+                  >
+                    {l.kind.toUpperCase()}
+                    {l.note ? ` · ${l.note}` : ""}
                   </text>
                 </g>
               );
             })}
 
-        {/* Nodes */}
-        {p.sys.nodes.map((n) => {
-          const def = p.defs.get(n.part);
-          const box = nodeBox(def, p.mode);
-          const st = snap?.nodes[n.id];
-          const on = st?.on === true;
-          const lv = p.live.get(n.id);
-          const level = nodeLevel.get(n.id);
-          const selected = sel?.type === "node" && sel.id === n.id;
-          const tags: string[] = [];
-          if (st) {
-            for (const q of def?.quantities ?? []) {
-              if (q.id === "motion") continue;
-              const v = Number(st[q.id]);
-              if (Number.isFinite(v))
-                tags.push(`${Math.round(v * 10) / 10}${q.unit ? " " + q.unit : ""}`);
-            }
-            if (def?.sim === "pir" && Number(st.motion) > 0.5) tags.push("〰");
-            if (st.shown !== undefined) tags.push(String(st.shown));
-          }
-          if (lv?.temp != null) tags.push(`${lv.temp.toFixed(0)} °C`);
-          const name = def ? (p.russian ? def.nameRu : def.name) : n.part;
-          return (
-            <g
-              key={n.id}
-              transform={`translate(${n.x},${n.y})`}
-              className={[
-                "sys-node",
-                `cat-${def?.category ?? "unknown"}`,
-                selected ? "selected" : "",
-                on ? "on" : "",
-                level ? `has-${level}` : "",
-                linkFrom === n.id ? "link-from" : "",
-                lv?.missing ? "missing" : "",
-                snap && (def?.sim === "button" || def?.sim === "pir") ? "pressable" : "",
-              ].join(" ")}
-              onMouseDown={(e) => startNode(e, n.id)}
-              onClick={() => {
-                if (downOn.current !== n.id) tapNode(n.id);
-                downOn.current = null;
-              }}
-              {...(snap && (def?.sim === "button" || def?.sim === "pir")
-                ? {
-                    role: "button",
-                    tabIndex: 0,
-                    "aria-label": n.label,
-                    onKeyDown: (e: React.KeyboardEvent) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        tapNode(n.id);
-                      }
-                    },
-                  }
-                : {})}
-              onDoubleClick={() => p.onOpenNode(n.id)}
-            >
-              <rect className="sys-node-box" width={box.w} height={box.h} rx={8} />
-              <rect className="sys-node-head" width={box.w} height={30} rx={8} />
-              <text x={10} y={14} className="sys-node-label">
-                {n.label}
-              </text>
-              <text x={10} y={27} className="sys-node-part">
-                {name}
-              </text>
-              {on && (
-                <text x={box.w - 8} y={14} className="sys-node-on" textAnchor="end">
-                  ● {p.labels.on}
-                </text>
-              )}
-              {level && (
-                <g transform={`translate(${box.w - 4},-4)`} className={`sys-badge ${level}`}>
-                  <circle r={8} />
-                  <text textAnchor="middle" y={4}>
-                    {level === "info" ? "i" : "!"}
-                  </text>
-                </g>
-              )}
-              {n.binding && (
+            {/* Wires: jumpers from pin to pin */}
+            {p.sys.wires.map((w) => {
+              const pts = wirePaths.get(w.id);
+              if (!pts) return null;
+              const lvl = snap?.wires[w.id];
+              const on = sel?.type === "wire" && sel.id === w.id;
+              const d = roundedPath(pts);
+              const color = wireColor(w, p.sys, p.defs);
+              const ends = [pts[0], pts[pts.length - 1]];
+              return (
                 <g
-                  transform="translate(-4,-4)"
-                  className={`sys-live ${lv?.online ? "online" : "offline"}`}
+                  key={w.id}
+                  data-wire={w.id}
+                  className={`sys-wire ${lvl ? `lvl-${lvl}` : ""} ${on ? "selected" : ""}`}
+                  onMouseDown={(e) => {
+                    e.stopPropagation();
+                    p.onSelect({ type: "wire", id: w.id });
+                  }}
                 >
-                  <circle r={6} />
-                  <title>{lv?.online ? (lv.title ?? "") : p.labels.offline}</title>
+                  <path d={d} className="sys-wire-hit" />
+                  <path d={d} className="sys-wire-edge" />
+                  <path d={d} className="sys-wire-line" stroke={color} />
+                  {ends.map((e, i) => (
+                    <circle
+                      key={i}
+                      cx={e.x}
+                      cy={e.y}
+                      r={3.6}
+                      className="sys-wire-end"
+                      fill={color}
+                    />
+                  ))}
                 </g>
-              )}
-              {lv?.missing && (
-                <text x={box.w / 2} y={box.h + 14} textAnchor="middle" className="sys-missing">
-                  {p.labels.missing}
+              );
+            })}
+
+            {/* Power as labels */}
+            {flags.map((f) => (
+              <PowerFlag key={f.key} t={f.t} kind={f.kind} color={f.color} />
+            ))}
+          </>
+        )}
+
+        {/* Pins, names and marks over the parts */}
+        {layout &&
+          p.sys.nodes.map((n) => {
+            const def = p.defs.get(n.part);
+            const art = nodeArt(n, def);
+            const f = footprint({ ...n, x: 0, y: 0 }, def);
+            const lv = p.live.get(n.id);
+            const level = nodeLevel.get(n.id);
+            const selected = sel?.type === "node" && sel.id === n.id;
+            const tags = caption(n.id);
+            const named = (a: ArtPin) => {
+              const key = `${n.id}/${a.id ?? ""}`;
+              return (
+                art.kind === "board" &&
+                a.tag &&
+                (p.allLabels ||
+                  wiring ||
+                  hoverPin === key ||
+                  (a.id !== undefined && usedPins.has(key)))
+              );
+            };
+            const cap = captionAt({ ...n, x: 0, y: 0 }, def);
+            return (
+              <g key={n.id} transform={`translate(${n.x},${n.y})`} className="sys-over">
+                {selected && (
+                  <rect
+                    className="sys-select"
+                    x={f.x - 8}
+                    y={f.y - 8}
+                    width={f.w + 16}
+                    height={f.h + 16}
+                    rx={10}
+                  />
+                )}
+                <text
+                  x={cap.x}
+                  y={cap.y}
+                  className="sys-caption"
+                  onMouseDown={(e) => startNode(e, n.id)}
+                  onDoubleClick={() => p.onOpenNode(n.id)}
+                >
+                  {n.label}
+                  {tags.length > 0 && (
+                    <tspan className="sys-caption-val">{"  " + tags.join(" · ")}</tspan>
+                  )}
+                  {snap?.nodes[n.id]?.on === true && art.kind !== "wokwi" && (
+                    <tspan className="sys-caption-on">{"  ● " + p.labels.on}</tspan>
+                  )}
                 </text>
-              )}
-              {tags.length > 0 && (
-                <g className="sys-tag" transform="translate(0,-10)">
-                  <text x={0} y={0}>
-                    {tags.join(" · ")}
-                  </text>
-                </g>
-              )}
-              {pinPositions({ ...n, x: 0, y: 0 }, def, p.mode).map((pp) => {
-                const key = `${n.id}/${pp.pin.id}`;
-                const simLvl = snap?.pins[key];
-                const liveLvl = lv?.levels?.[pp.pin.id];
-                const cls = [
-                  "sys-pin",
-                  `pin-${pp.pin.kind}`,
-                  pp.pin.role ? `role-${pp.pin.role}` : "",
-                  simLvl
-                    ? `lvl-${simLvl}`
-                    : liveLvl === 1
-                      ? "lvl-high"
-                      : liveLvl === 0
-                        ? "lvl-low"
-                        : "",
-                  badPins.has(key) ? "bad" : "",
-                  hoverPin === key ? "hover" : "",
-                ].join(" ");
-                const left = pp.side === "l";
-                return (
+                {n.binding && (
                   <g
-                    key={pp.pin.id}
-                    className={cls}
-                    onMouseDown={(e) => startPin(e, { ...pp, x: pp.x + n.x, y: pp.y + n.y }, n.id)}
-                    onMouseUp={(e) => endPin(e, n.id, pp.pin.id)}
-                    onMouseEnter={() => setHoverPin(key)}
-                    onMouseLeave={() => setHoverPin(null)}
+                    transform={`translate(${cap.x - 11},${cap.y - 5})`}
+                    className={`sys-live ${lv?.online ? "online" : "offline"}`}
                   >
-                    <circle cx={pp.x} cy={pp.y} r={9} className="sys-pin-hit" />
-                    <circle cx={pp.x} cy={pp.y} r={4} className="sys-pin-dot" />
-                    <text
-                      x={pp.x + (left ? 8 : -8)}
-                      y={pp.y + 3.5}
-                      textAnchor={left ? "start" : "end"}
-                      className="sys-pin-label"
-                    >
-                      {pp.pin.label}
-                    </text>
-                    <title>
-                      {pp.pin.label}
-                      {pp.pin.kind !== "ground" && pp.pin.v ? ` · ${pp.pin.v} V` : ""}
-                      {pp.pin.funcs?.length ? ` · ${pp.pin.funcs.join(", ")}` : ""}
-                      {pp.pin.role ? ` · ${pp.pin.role}` : ""}
-                    </title>
+                    <circle r={6} />
+                    <title>{lv?.online ? (lv.title ?? "") : p.labels.offline}</title>
                   </g>
-                );
-              })}
-            </g>
-          );
-        })}
+                )}
+                {level && (
+                  <g transform={`translate(${f.x + f.w},${f.y})`} className={`sys-badge ${level}`}>
+                    <circle r={9} />
+                    <text textAnchor="middle" y={4}>
+                      {level === "info" ? "i" : "!"}
+                    </text>
+                  </g>
+                )}
+                {lv?.missing && (
+                  <text
+                    x={art.w / 2}
+                    y={f.y + f.h + 18}
+                    textAnchor="middle"
+                    className="sys-missing"
+                  >
+                    {p.labels.missing}
+                  </text>
+                )}
+                {art.pins.filter(named).map((a, i) => (
+                  <PinTag
+                    key={`t${i}`}
+                    a={a}
+                    art={art}
+                    used={!!a.id && usedPins.has(`${n.id}/${a.id}`)}
+                    kind={def?.pins.find((x) => x.id === a.id)?.kind}
+                  />
+                ))}
+                {pinPositions({ ...n, x: 0, y: 0 }, def, p.mode).map((pp) => {
+                  const key = `${n.id}/${pp.pin.id}`;
+                  const simLvl = snap?.pins[key];
+                  const liveLvl = lv?.levels?.[pp.pin.id];
+                  const cls = [
+                    "sys-pin",
+                    `pin-${pp.pin.kind}`,
+                    pp.pin.role ? `role-${pp.pin.role}` : "",
+                    simLvl
+                      ? `lvl-${simLvl}`
+                      : liveLvl === 1
+                        ? "lvl-high"
+                        : liveLvl === 0
+                          ? "lvl-low"
+                          : "",
+                    badPins.has(key) ? "bad" : "",
+                    hoverPin === key ? "hover" : "",
+                    wiring ? "target" : "",
+                  ].join(" ");
+                  return (
+                    <g
+                      key={pp.pin.id}
+                      className={cls}
+                      onMouseDown={(e) =>
+                        startPin(e, { ...pp, x: pp.x + n.x, y: pp.y + n.y }, n.id)
+                      }
+                      onMouseUp={(e) => endPin(e, n.id, pp.pin.id)}
+                      onMouseEnter={() => setHoverPin(key)}
+                      onMouseLeave={() => setHoverPin(null)}
+                    >
+                      <circle cx={pp.x} cy={pp.y} r={8} className="sys-pin-hit" />
+                      <circle cx={pp.x} cy={pp.y} r={4.5} className="sys-pin-dot" />
+                      <title>
+                        {pp.pin.label}
+                        {pp.pin.kind !== "ground" && pp.pin.v ? ` · ${pp.pin.v} V` : ""}
+                        {pp.pin.funcs?.length ? ` · ${pp.pin.funcs.join(", ")}` : ""}
+                        {pp.pin.role ? ` · ${pp.pin.role}` : ""}
+                      </title>
+                    </g>
+                  );
+                })}
+              </g>
+            );
+          })}
 
         {rubber && (
           <path
@@ -506,3 +751,140 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
     </svg>
   );
 });
+
+/** The name of a board pin, in a tag beside it. */
+function PinTag({
+  a,
+  art,
+  used,
+  kind,
+}: {
+  a: ArtPin;
+  art: { w: number; h: number };
+  used: boolean;
+  kind?: string;
+}) {
+  const w = tagWidth(a.label);
+  const cls = `sys-pintag ${used ? "used" : "idle"} tag-${kind ?? "none"}`;
+  if (a.tag === "u" || a.tag === "d") {
+    // Pins along the top or bottom: the tag stands upright, read from below.
+    const y = a.tag === "d" ? (a.tagIn ? a.y + 7 : art.h + 4) : a.tagIn ? a.y - 7 - w : -4 - w;
+    return (
+      <g className={cls}>
+        <rect x={a.x - TAG_H / 2} y={y} width={TAG_H} height={w} rx={3} />
+        <text
+          x={a.x}
+          y={y + w / 2 + 4}
+          textAnchor="middle"
+          transform={`rotate(-90 ${a.x} ${y + w / 2})`}
+        >
+          {a.label}
+        </text>
+      </g>
+    );
+  }
+  const x = a.tag === "r" ? (a.tagIn ? a.x + 7 : art.w + 4) : a.tagIn ? a.x - 7 - w : -4 - w;
+  return (
+    <g className={cls}>
+      <rect x={x} y={a.y - TAG_H / 2} width={w} height={TAG_H} rx={3} />
+      <text x={x + w / 2} y={a.y + 4} textAnchor="middle">
+        {a.label}
+      </text>
+    </g>
+  );
+}
+
+/** Draws a part's own drawing turned as its node is. */
+function turnTransform(base: Art, rot: number | undefined): string | undefined {
+  switch (rot) {
+    case 90:
+      return `translate(${base.h},0) rotate(90)`;
+    case 180:
+      return `translate(${base.w},${base.h}) rotate(180)`;
+    case 270:
+      return `translate(0,${base.w}) rotate(270)`;
+    default:
+      return undefined;
+  }
+}
+
+/** A power or ground wire drawn as a short lead and a symbol at the pin. */
+/** "3 провода", "1 wire". */
+function wiresLabel(n: number, russian: boolean): string {
+  if (!russian) return `${n} ${n === 1 ? "wire" : "wires"}`;
+  const t = n % 10;
+  const h = n % 100;
+  const word =
+    t === 1 && h !== 11
+      ? "провод"
+      : t >= 2 && t <= 4 && (h < 12 || h > 14)
+        ? "провода"
+        : "проводов";
+  return `${n} ${word}`;
+}
+
+const flagText = (kind: "gnd" | number) =>
+  kind === "gnd"
+    ? "GND"
+    : Number.isInteger(kind)
+      ? `+${kind}V`
+      : `+${String(Math.round(kind * 10) / 10).replace(".", "V")}`;
+
+/** The room a power symbol and its name take beyond the pin's exit point. */
+function flagBox(t: Term, text: string): Rect {
+  const reach = (t.jog ? 40 : 4) + 14 + text.length * 8;
+  const across = Math.max(10, (text.length * 8) / 2 + 2);
+  const { x, y } = t.exit;
+  switch (t.dir) {
+    case "r":
+      return { x: x - 2, y: y - 10, w: reach + 2, h: 20 };
+    case "l":
+      return { x: x - reach, y: y - 10, w: reach + 2, h: 20 };
+    case "d":
+      return { x: x - across, y: y - 2, w: 2 * across, h: reach - text.length * 8 + 16 };
+    case "u":
+      return {
+        x: x - across,
+        y: y - (reach - text.length * 8 + 16),
+        w: 2 * across,
+        h: reach - text.length * 8 + 18,
+      };
+  }
+}
+
+function PowerFlag({ t, kind, color }: { t: Term; kind: "gnd" | number; color: string }) {
+  const v: Record<Dir, [number, number]> = { l: [-1, 0], r: [1, 0], u: [0, -1], d: [0, 1] };
+  const [dx, dy] = v[t.dir];
+  const reach = t.jog ? 40 : 4;
+  const s = stub(t);
+  const end = { x: t.exit.x + dx * reach, y: t.exit.y + dy * reach };
+  const pts = [...s, end];
+  // Perpendicular bars.
+  const px = -dy;
+  const py = dx;
+  const bar = (at: number, half: number) => {
+    const cx = end.x + dx * at;
+    const cy = end.y + dy * at;
+    return `M${cx - px * half},${cy - py * half} L${cx + px * half},${cy + py * half}`;
+  };
+  const d = kind === "gnd" ? `${bar(0, 7)} ${bar(3.5, 4.5)} ${bar(7, 2)}` : bar(0, 7);
+  const text = flagText(kind);
+  const tx = end.x + dx * 12;
+  const ty = end.y + dy * 12;
+  const anchor = dx > 0 ? "start" : dx < 0 ? "end" : "middle";
+  return (
+    <g className={`sys-flag ${kind === "gnd" ? "gnd" : "pwr"}`}>
+      <path d={roundedPath(pts)} className="sys-wire-line" stroke={color} fill="none" />
+      <path d={d} className="sys-flag-sym" stroke={color} />
+      <circle cx={s[0].x} cy={s[0].y} r={3.6} className="sys-wire-end" fill={color} />
+      <text
+        x={tx}
+        y={ty + (dy > 0 ? 6 : dy < 0 ? -2 : 4)}
+        textAnchor={anchor}
+        className="sys-flag-text"
+      >
+        {text}
+      </text>
+    </g>
+  );
+}

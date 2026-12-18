@@ -329,3 +329,6 @@ BoardIt в ранней разработке: описанные возможн�
 ## Лицензия
 
 [Apache-2.0](LICENSE)
+
+Рисунки деталей на холсте «Система» взяты из [Wokwi Elements](https://github.com/wokwi/wokwi-elements)
+(лицензия MIT, © Uri Shaked); платы нарисованы в BoardIt.

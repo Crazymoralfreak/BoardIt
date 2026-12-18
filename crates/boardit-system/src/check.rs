@@ -991,6 +991,7 @@ mod tests {
             label: id.into(),
             x: 0.0,
             y: 0.0,
+            rot: 0,
             props: Default::default(),
             binding: None,
         }

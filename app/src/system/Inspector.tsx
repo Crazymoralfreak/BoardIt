@@ -12,7 +12,7 @@ import type {
   Trigger,
 } from "./api";
 import { LINK_KINDS } from "./api";
-import { nextId, removeNode } from "./geometry";
+import { nextId, removeNode, turnNode } from "./geometry";
 import type { Selection } from "./Canvas";
 
 export interface I2cHit {
@@ -356,6 +356,15 @@ export function Inspector(p: Props) {
 
       {def?.controller && <Rules {...p} node={n.id} />}
 
+      {def?.category !== "service" && (
+        <button
+          disabled={!p.editable}
+          title={t("system.inspector.turnHint")}
+          onClick={() => p.onChange(turnNode(p.sys, n.id, p.defs))}
+        >
+          {"↻ " + t("system.inspector.turn")}
+        </button>
+      )}
       <button
         className="danger"
         disabled={!p.editable}

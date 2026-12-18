@@ -6,7 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const FORMAT: u32 = 1;
+/// 2: parts are drawn at their real size; a layout saved as format 1 is rearranged when opened.
+pub const FORMAT: u32 = 2;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -26,6 +27,10 @@ pub struct System {
     pub rules: Vec<Rule>,
 }
 
+fn is_zero(v: &u16) -> bool {
+    *v == 0
+}
+
 fn format() -> u32 {
     FORMAT
 }
@@ -41,6 +46,9 @@ pub struct Node {
     pub x: f64,
     #[serde(default)]
     pub y: f64,
+    /// Turned clockwise on the layout view: 0, 90, 180 or 270 degrees.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rot: u16,
     /// Part settings: `activeLow` of a relay, a sensor's start values…
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub props: BTreeMap<String, Value>,
@@ -335,6 +343,7 @@ mod tests {
             label: "LED".into(),
             x: 1.0,
             y: 2.0,
+            rot: 0,
             props: BTreeMap::new(),
             binding: None,
         });

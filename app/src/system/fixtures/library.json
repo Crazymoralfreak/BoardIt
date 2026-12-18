@@ -1,0 +1,7425 @@
+{
+  "parts": [
+    {
+      "category": "board",
+      "controller": {
+        "anyPinI2c": false,
+        "espChip": null,
+        "ioV": 3.3,
+        "lang": "python",
+        "network": true,
+        "pinMaxMa": 16.0,
+        "railMa": 500.0,
+        "totalMaxMa": 50.0
+      },
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "headers": [
+        {
+          "name": "J8",
+          "pins": [
+            {
+              "label": "3V3 (1)",
+              "pin": "3V3-1"
+            },
+            {
+              "label": "5V (2)",
+              "pin": "5V-2"
+            },
+            {
+              "label": "GPIO2 (3)",
+              "pin": "GPIO2"
+            },
+            {
+              "label": "5V (4)",
+              "pin": "5V-4"
+            },
+            {
+              "label": "GPIO3 (5)",
+              "pin": "GPIO3"
+            },
+            {
+              "label": "GND (6)",
+              "pin": "GND-6"
+            },
+            {
+              "label": "GPIO4 (7)",
+              "pin": "GPIO4"
+            },
+            {
+              "label": "GPIO14 (8)",
+              "pin": "GPIO14"
+            },
+            {
+              "label": "GND (9)",
+              "pin": "GND-9"
+            },
+            {
+              "label": "GPIO15 (10)",
+              "pin": "GPIO15"
+            },
+            {
+              "label": "GPIO17 (11)",
+              "pin": "GPIO17"
+            },
+            {
+              "label": "GPIO18 (12)",
+              "pin": "GPIO18"
+            },
+            {
+              "label": "GPIO27 (13)",
+              "pin": "GPIO27"
+            },
+            {
+              "label": "GND (14)",
+              "pin": "GND-14"
+            },
+            {
+              "label": "GPIO22 (15)",
+              "pin": "GPIO22"
+            },
+            {
+              "label": "GPIO23 (16)",
+              "pin": "GPIO23"
+            },
+            {
+              "label": "3V3 (17)",
+              "pin": "3V3-17"
+            },
+            {
+              "label": "GPIO24 (18)",
+              "pin": "GPIO24"
+            },
+            {
+              "label": "GPIO10 (19)",
+              "pin": "GPIO10"
+            },
+            {
+              "label": "GND (20)",
+              "pin": "GND-20"
+            },
+            {
+              "label": "GPIO9 (21)",
+              "pin": "GPIO9"
+            },
+            {
+              "label": "GPIO25 (22)",
+              "pin": "GPIO25"
+            },
+            {
+              "label": "GPIO11 (23)",
+              "pin": "GPIO11"
+            },
+            {
+              "label": "GPIO8 (24)",
+              "pin": "GPIO8"
+            },
+            {
+              "label": "GND (25)",
+              "pin": "GND-25"
+            },
+            {
+              "label": "GPIO7 (26)",
+              "pin": "GPIO7"
+            },
+            {
+              "label": "GPIO0 (27)",
+              "pin": "GPIO0"
+            },
+            {
+              "label": "GPIO1 (28)",
+              "pin": "GPIO1"
+            },
+            {
+              "label": "GPIO5 (29)",
+              "pin": "GPIO5"
+            },
+            {
+              "label": "GND (30)",
+              "pin": "GND-30"
+            },
+            {
+              "label": "GPIO6 (31)",
+              "pin": "GPIO6"
+            },
+            {
+              "label": "GPIO12 (32)",
+              "pin": "GPIO12"
+            },
+            {
+              "label": "GPIO13 (33)",
+              "pin": "GPIO13"
+            },
+            {
+              "label": "GND (34)",
+              "pin": "GND-34"
+            },
+            {
+              "label": "GPIO19 (35)",
+              "pin": "GPIO19"
+            },
+            {
+              "label": "GPIO16 (36)",
+              "pin": "GPIO16"
+            },
+            {
+              "label": "GPIO26 (37)",
+              "pin": "GPIO26"
+            },
+            {
+              "label": "GPIO20 (38)",
+              "pin": "GPIO20"
+            },
+            {
+              "label": "GND (39)",
+              "pin": "GND-39"
+            },
+            {
+              "label": "GPIO21 (40)",
+              "pin": "GPIO21"
+            }
+          ]
+        }
+      ],
+      "id": "rpi5",
+      "name": "Raspberry Pi 5",
+      "nameRu": "Raspberry Pi 5",
+      "pins": [
+        {
+          "id": "3V3-1",
+          "kind": "power",
+          "label": "3V3 (1)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": true,
+          "v": 3.3
+        },
+        {
+          "id": "5V-2",
+          "kind": "power",
+          "label": "5V (2)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": true,
+          "v": 5.0
+        },
+        {
+          "funcs": [
+            "I2C1 SDA",
+            "SDA"
+          ],
+          "id": "GPIO2",
+          "kind": "io",
+          "label": "GPIO2 (3)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "5V-4",
+          "kind": "power",
+          "label": "5V (4)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": true,
+          "v": 5.0
+        },
+        {
+          "funcs": [
+            "I2C1 SCL",
+            "SCL"
+          ],
+          "id": "GPIO3",
+          "kind": "io",
+          "label": "GPIO3 (5)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-6",
+          "kind": "ground",
+          "label": "GND (6)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "GPCLK0",
+            "1-Wire"
+          ],
+          "id": "GPIO4",
+          "kind": "io",
+          "label": "GPIO4 (7)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "UART0 TX"
+          ],
+          "id": "GPIO14",
+          "kind": "io",
+          "label": "GPIO14 (8)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-9",
+          "kind": "ground",
+          "label": "GND (9)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "UART0 RX"
+          ],
+          "id": "GPIO15",
+          "kind": "io",
+          "label": "GPIO15 (10)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SPI1 CE1"
+          ],
+          "id": "GPIO17",
+          "kind": "io",
+          "label": "GPIO17 (11)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "PCM CLK",
+            "PWM0 CH2",
+            "SPI1 CE0"
+          ],
+          "id": "GPIO18",
+          "kind": "io",
+          "label": "GPIO18 (12)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO27",
+          "kind": "io",
+          "label": "GPIO27 (13)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-14",
+          "kind": "ground",
+          "label": "GND (14)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "GPIO22",
+          "kind": "io",
+          "label": "GPIO22 (15)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO23",
+          "kind": "io",
+          "label": "GPIO23 (16)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "3V3-17",
+          "kind": "power",
+          "label": "3V3 (17)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": true,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO24",
+          "kind": "io",
+          "label": "GPIO24 (18)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SPI0 MOSI"
+          ],
+          "id": "GPIO10",
+          "kind": "io",
+          "label": "GPIO10 (19)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-20",
+          "kind": "ground",
+          "label": "GND (20)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "SPI0 MISO"
+          ],
+          "id": "GPIO9",
+          "kind": "io",
+          "label": "GPIO9 (21)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO25",
+          "kind": "io",
+          "label": "GPIO25 (22)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SPI0 SCLK"
+          ],
+          "id": "GPIO11",
+          "kind": "io",
+          "label": "GPIO11 (23)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SPI0 CE0"
+          ],
+          "id": "GPIO8",
+          "kind": "io",
+          "label": "GPIO8 (24)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-25",
+          "kind": "ground",
+          "label": "GND (25)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "SPI0 CE1"
+          ],
+          "id": "GPIO7",
+          "kind": "io",
+          "label": "GPIO7 (26)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "ID_SD (HAT EEPROM)",
+            "I2C0 SDA"
+          ],
+          "id": "GPIO0",
+          "kind": "io",
+          "label": "GPIO0 (27)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "ID_SC (HAT EEPROM)",
+            "I2C0 SCL"
+          ],
+          "id": "GPIO1",
+          "kind": "io",
+          "label": "GPIO1 (28)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "GPCLK1"
+          ],
+          "id": "GPIO5",
+          "kind": "io",
+          "label": "GPIO5 (29)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-30",
+          "kind": "ground",
+          "label": "GND (30)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "GPCLK2"
+          ],
+          "id": "GPIO6",
+          "kind": "io",
+          "label": "GPIO6 (31)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "PWM0 CH0"
+          ],
+          "id": "GPIO12",
+          "kind": "io",
+          "label": "GPIO12 (32)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "PWM0 CH1"
+          ],
+          "id": "GPIO13",
+          "kind": "io",
+          "label": "GPIO13 (33)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-34",
+          "kind": "ground",
+          "label": "GND (34)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "PCM FS",
+            "PWM0 CH3",
+            "SPI1 MISO"
+          ],
+          "id": "GPIO19",
+          "kind": "io",
+          "label": "GPIO19 (35)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SPI1 CE2"
+          ],
+          "id": "GPIO16",
+          "kind": "io",
+          "label": "GPIO16 (36)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO26",
+          "kind": "io",
+          "label": "GPIO26 (37)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "PCM DIN",
+            "SPI1 MOSI"
+          ],
+          "id": "GPIO20",
+          "kind": "io",
+          "label": "GPIO20 (38)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-39",
+          "kind": "ground",
+          "label": "GND (39)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "PCM DOUT",
+            "SPI1 SCLK"
+          ],
+          "id": "GPIO21",
+          "kind": "io",
+          "label": "GPIO21 (40)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        }
+      ],
+      "sim": "controller",
+      "supplyMa": 1500.0
+    },
+    {
+      "category": "board",
+      "controller": {
+        "anyPinI2c": false,
+        "espChip": null,
+        "ioV": 3.3,
+        "lang": "python",
+        "network": true,
+        "pinMaxMa": 16.0,
+        "railMa": 500.0,
+        "totalMaxMa": 50.0
+      },
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "headers": [
+        {
+          "name": "J8",
+          "pins": [
+            {
+              "label": "3V3 (1)",
+              "pin": "3V3-1"
+            },
+            {
+              "label": "5V (2)",
+              "pin": "5V-2"
+            },
+            {
+              "label": "GPIO2 (3)",
+              "pin": "GPIO2"
+            },
+            {
+              "label": "5V (4)",
+              "pin": "5V-4"
+            },
+            {
+              "label": "GPIO3 (5)",
+              "pin": "GPIO3"
+            },
+            {
+              "label": "GND (6)",
+              "pin": "GND-6"
+            },
+            {
+              "label": "GPIO4 (7)",
+              "pin": "GPIO4"
+            },
+            {
+              "label": "GPIO14 (8)",
+              "pin": "GPIO14"
+            },
+            {
+              "label": "GND (9)",
+              "pin": "GND-9"
+            },
+            {
+              "label": "GPIO15 (10)",
+              "pin": "GPIO15"
+            },
+            {
+              "label": "GPIO17 (11)",
+              "pin": "GPIO17"
+            },
+            {
+              "label": "GPIO18 (12)",
+              "pin": "GPIO18"
+            },
+            {
+              "label": "GPIO27 (13)",
+              "pin": "GPIO27"
+            },
+            {
+              "label": "GND (14)",
+              "pin": "GND-14"
+            },
+            {
+              "label": "GPIO22 (15)",
+              "pin": "GPIO22"
+            },
+            {
+              "label": "GPIO23 (16)",
+              "pin": "GPIO23"
+            },
+            {
+              "label": "3V3 (17)",
+              "pin": "3V3-17"
+            },
+            {
+              "label": "GPIO24 (18)",
+              "pin": "GPIO24"
+            },
+            {
+              "label": "GPIO10 (19)",
+              "pin": "GPIO10"
+            },
+            {
+              "label": "GND (20)",
+              "pin": "GND-20"
+            },
+            {
+              "label": "GPIO9 (21)",
+              "pin": "GPIO9"
+            },
+            {
+              "label": "GPIO25 (22)",
+              "pin": "GPIO25"
+            },
+            {
+              "label": "GPIO11 (23)",
+              "pin": "GPIO11"
+            },
+            {
+              "label": "GPIO8 (24)",
+              "pin": "GPIO8"
+            },
+            {
+              "label": "GND (25)",
+              "pin": "GND-25"
+            },
+            {
+              "label": "GPIO7 (26)",
+              "pin": "GPIO7"
+            },
+            {
+              "label": "GPIO0 (27)",
+              "pin": "GPIO0"
+            },
+            {
+              "label": "GPIO1 (28)",
+              "pin": "GPIO1"
+            },
+            {
+              "label": "GPIO5 (29)",
+              "pin": "GPIO5"
+            },
+            {
+              "label": "GND (30)",
+              "pin": "GND-30"
+            },
+            {
+              "label": "GPIO6 (31)",
+              "pin": "GPIO6"
+            },
+            {
+              "label": "GPIO12 (32)",
+              "pin": "GPIO12"
+            },
+            {
+              "label": "GPIO13 (33)",
+              "pin": "GPIO13"
+            },
+            {
+              "label": "GND (34)",
+              "pin": "GND-34"
+            },
+            {
+              "label": "GPIO19 (35)",
+              "pin": "GPIO19"
+            },
+            {
+              "label": "GPIO16 (36)",
+              "pin": "GPIO16"
+            },
+            {
+              "label": "GPIO26 (37)",
+              "pin": "GPIO26"
+            },
+            {
+              "label": "GPIO20 (38)",
+              "pin": "GPIO20"
+            },
+            {
+              "label": "GND (39)",
+              "pin": "GND-39"
+            },
+            {
+              "label": "GPIO21 (40)",
+              "pin": "GPIO21"
+            }
+          ]
+        }
+      ],
+      "id": "rpi4",
+      "name": "Raspberry Pi 4",
+      "nameRu": "Raspberry Pi 4",
+      "pins": [
+        {
+          "id": "3V3-1",
+          "kind": "power",
+          "label": "3V3 (1)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": true,
+          "v": 3.3
+        },
+        {
+          "id": "5V-2",
+          "kind": "power",
+          "label": "5V (2)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": true,
+          "v": 5.0
+        },
+        {
+          "funcs": [
+            "I2C1 SDA",
+            "SDA"
+          ],
+          "id": "GPIO2",
+          "kind": "io",
+          "label": "GPIO2 (3)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "5V-4",
+          "kind": "power",
+          "label": "5V (4)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": true,
+          "v": 5.0
+        },
+        {
+          "funcs": [
+            "I2C1 SCL",
+            "SCL"
+          ],
+          "id": "GPIO3",
+          "kind": "io",
+          "label": "GPIO3 (5)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-6",
+          "kind": "ground",
+          "label": "GND (6)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "GPCLK0",
+            "1-Wire"
+          ],
+          "id": "GPIO4",
+          "kind": "io",
+          "label": "GPIO4 (7)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "UART0 TX"
+          ],
+          "id": "GPIO14",
+          "kind": "io",
+          "label": "GPIO14 (8)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-9",
+          "kind": "ground",
+          "label": "GND (9)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "UART0 RX"
+          ],
+          "id": "GPIO15",
+          "kind": "io",
+          "label": "GPIO15 (10)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SPI1 CE1"
+          ],
+          "id": "GPIO17",
+          "kind": "io",
+          "label": "GPIO17 (11)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "PCM CLK",
+            "PWM0 CH2",
+            "SPI1 CE0"
+          ],
+          "id": "GPIO18",
+          "kind": "io",
+          "label": "GPIO18 (12)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO27",
+          "kind": "io",
+          "label": "GPIO27 (13)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-14",
+          "kind": "ground",
+          "label": "GND (14)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "GPIO22",
+          "kind": "io",
+          "label": "GPIO22 (15)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO23",
+          "kind": "io",
+          "label": "GPIO23 (16)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "3V3-17",
+          "kind": "power",
+          "label": "3V3 (17)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": true,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO24",
+          "kind": "io",
+          "label": "GPIO24 (18)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SPI0 MOSI"
+          ],
+          "id": "GPIO10",
+          "kind": "io",
+          "label": "GPIO10 (19)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-20",
+          "kind": "ground",
+          "label": "GND (20)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "SPI0 MISO"
+          ],
+          "id": "GPIO9",
+          "kind": "io",
+          "label": "GPIO9 (21)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO25",
+          "kind": "io",
+          "label": "GPIO25 (22)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SPI0 SCLK"
+          ],
+          "id": "GPIO11",
+          "kind": "io",
+          "label": "GPIO11 (23)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SPI0 CE0"
+          ],
+          "id": "GPIO8",
+          "kind": "io",
+          "label": "GPIO8 (24)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-25",
+          "kind": "ground",
+          "label": "GND (25)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "SPI0 CE1"
+          ],
+          "id": "GPIO7",
+          "kind": "io",
+          "label": "GPIO7 (26)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "ID_SD (HAT EEPROM)",
+            "I2C0 SDA"
+          ],
+          "id": "GPIO0",
+          "kind": "io",
+          "label": "GPIO0 (27)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "ID_SC (HAT EEPROM)",
+            "I2C0 SCL"
+          ],
+          "id": "GPIO1",
+          "kind": "io",
+          "label": "GPIO1 (28)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "GPCLK1"
+          ],
+          "id": "GPIO5",
+          "kind": "io",
+          "label": "GPIO5 (29)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-30",
+          "kind": "ground",
+          "label": "GND (30)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "GPCLK2"
+          ],
+          "id": "GPIO6",
+          "kind": "io",
+          "label": "GPIO6 (31)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "PWM0 CH0"
+          ],
+          "id": "GPIO12",
+          "kind": "io",
+          "label": "GPIO12 (32)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "PWM0 CH1"
+          ],
+          "id": "GPIO13",
+          "kind": "io",
+          "label": "GPIO13 (33)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-34",
+          "kind": "ground",
+          "label": "GND (34)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "PCM FS",
+            "PWM0 CH3",
+            "SPI1 MISO"
+          ],
+          "id": "GPIO19",
+          "kind": "io",
+          "label": "GPIO19 (35)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SPI1 CE2"
+          ],
+          "id": "GPIO16",
+          "kind": "io",
+          "label": "GPIO16 (36)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO26",
+          "kind": "io",
+          "label": "GPIO26 (37)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "PCM DIN",
+            "SPI1 MOSI"
+          ],
+          "id": "GPIO20",
+          "kind": "io",
+          "label": "GPIO20 (38)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-39",
+          "kind": "ground",
+          "label": "GND (39)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "PCM DOUT",
+            "SPI1 SCLK"
+          ],
+          "id": "GPIO21",
+          "kind": "io",
+          "label": "GPIO21 (40)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        }
+      ],
+      "sim": "controller",
+      "supplyMa": 1000.0
+    },
+    {
+      "category": "board",
+      "controller": {
+        "anyPinI2c": false,
+        "espChip": null,
+        "ioV": 3.3,
+        "lang": "python",
+        "network": true,
+        "pinMaxMa": 16.0,
+        "railMa": 500.0,
+        "totalMaxMa": 50.0
+      },
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "headers": [
+        {
+          "name": "J8",
+          "pins": [
+            {
+              "label": "3V3 (1)",
+              "pin": "3V3-1"
+            },
+            {
+              "label": "5V (2)",
+              "pin": "5V-2"
+            },
+            {
+              "label": "GPIO2 (3)",
+              "pin": "GPIO2"
+            },
+            {
+              "label": "5V (4)",
+              "pin": "5V-4"
+            },
+            {
+              "label": "GPIO3 (5)",
+              "pin": "GPIO3"
+            },
+            {
+              "label": "GND (6)",
+              "pin": "GND-6"
+            },
+            {
+              "label": "GPIO4 (7)",
+              "pin": "GPIO4"
+            },
+            {
+              "label": "GPIO14 (8)",
+              "pin": "GPIO14"
+            },
+            {
+              "label": "GND (9)",
+              "pin": "GND-9"
+            },
+            {
+              "label": "GPIO15 (10)",
+              "pin": "GPIO15"
+            },
+            {
+              "label": "GPIO17 (11)",
+              "pin": "GPIO17"
+            },
+            {
+              "label": "GPIO18 (12)",
+              "pin": "GPIO18"
+            },
+            {
+              "label": "GPIO27 (13)",
+              "pin": "GPIO27"
+            },
+            {
+              "label": "GND (14)",
+              "pin": "GND-14"
+            },
+            {
+              "label": "GPIO22 (15)",
+              "pin": "GPIO22"
+            },
+            {
+              "label": "GPIO23 (16)",
+              "pin": "GPIO23"
+            },
+            {
+              "label": "3V3 (17)",
+              "pin": "3V3-17"
+            },
+            {
+              "label": "GPIO24 (18)",
+              "pin": "GPIO24"
+            },
+            {
+              "label": "GPIO10 (19)",
+              "pin": "GPIO10"
+            },
+            {
+              "label": "GND (20)",
+              "pin": "GND-20"
+            },
+            {
+              "label": "GPIO9 (21)",
+              "pin": "GPIO9"
+            },
+            {
+              "label": "GPIO25 (22)",
+              "pin": "GPIO25"
+            },
+            {
+              "label": "GPIO11 (23)",
+              "pin": "GPIO11"
+            },
+            {
+              "label": "GPIO8 (24)",
+              "pin": "GPIO8"
+            },
+            {
+              "label": "GND (25)",
+              "pin": "GND-25"
+            },
+            {
+              "label": "GPIO7 (26)",
+              "pin": "GPIO7"
+            },
+            {
+              "label": "GPIO0 (27)",
+              "pin": "GPIO0"
+            },
+            {
+              "label": "GPIO1 (28)",
+              "pin": "GPIO1"
+            },
+            {
+              "label": "GPIO5 (29)",
+              "pin": "GPIO5"
+            },
+            {
+              "label": "GND (30)",
+              "pin": "GND-30"
+            },
+            {
+              "label": "GPIO6 (31)",
+              "pin": "GPIO6"
+            },
+            {
+              "label": "GPIO12 (32)",
+              "pin": "GPIO12"
+            },
+            {
+              "label": "GPIO13 (33)",
+              "pin": "GPIO13"
+            },
+            {
+              "label": "GND (34)",
+              "pin": "GND-34"
+            },
+            {
+              "label": "GPIO19 (35)",
+              "pin": "GPIO19"
+            },
+            {
+              "label": "GPIO16 (36)",
+              "pin": "GPIO16"
+            },
+            {
+              "label": "GPIO26 (37)",
+              "pin": "GPIO26"
+            },
+            {
+              "label": "GPIO20 (38)",
+              "pin": "GPIO20"
+            },
+            {
+              "label": "GND (39)",
+              "pin": "GND-39"
+            },
+            {
+              "label": "GPIO21 (40)",
+              "pin": "GPIO21"
+            }
+          ]
+        }
+      ],
+      "id": "rpi3",
+      "name": "Raspberry Pi 3",
+      "nameRu": "Raspberry Pi 3",
+      "pins": [
+        {
+          "id": "3V3-1",
+          "kind": "power",
+          "label": "3V3 (1)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": true,
+          "v": 3.3
+        },
+        {
+          "id": "5V-2",
+          "kind": "power",
+          "label": "5V (2)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": true,
+          "v": 5.0
+        },
+        {
+          "funcs": [
+            "I2C1 SDA",
+            "SDA"
+          ],
+          "id": "GPIO2",
+          "kind": "io",
+          "label": "GPIO2 (3)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "5V-4",
+          "kind": "power",
+          "label": "5V (4)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": true,
+          "v": 5.0
+        },
+        {
+          "funcs": [
+            "I2C1 SCL",
+            "SCL"
+          ],
+          "id": "GPIO3",
+          "kind": "io",
+          "label": "GPIO3 (5)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-6",
+          "kind": "ground",
+          "label": "GND (6)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "GPCLK0",
+            "1-Wire"
+          ],
+          "id": "GPIO4",
+          "kind": "io",
+          "label": "GPIO4 (7)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "UART0 TX"
+          ],
+          "id": "GPIO14",
+          "kind": "io",
+          "label": "GPIO14 (8)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-9",
+          "kind": "ground",
+          "label": "GND (9)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "UART0 RX"
+          ],
+          "id": "GPIO15",
+          "kind": "io",
+          "label": "GPIO15 (10)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SPI1 CE1"
+          ],
+          "id": "GPIO17",
+          "kind": "io",
+          "label": "GPIO17 (11)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "PCM CLK",
+            "PWM0 CH2",
+            "SPI1 CE0"
+          ],
+          "id": "GPIO18",
+          "kind": "io",
+          "label": "GPIO18 (12)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO27",
+          "kind": "io",
+          "label": "GPIO27 (13)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-14",
+          "kind": "ground",
+          "label": "GND (14)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "GPIO22",
+          "kind": "io",
+          "label": "GPIO22 (15)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO23",
+          "kind": "io",
+          "label": "GPIO23 (16)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "3V3-17",
+          "kind": "power",
+          "label": "3V3 (17)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": true,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO24",
+          "kind": "io",
+          "label": "GPIO24 (18)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SPI0 MOSI"
+          ],
+          "id": "GPIO10",
+          "kind": "io",
+          "label": "GPIO10 (19)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-20",
+          "kind": "ground",
+          "label": "GND (20)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "SPI0 MISO"
+          ],
+          "id": "GPIO9",
+          "kind": "io",
+          "label": "GPIO9 (21)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO25",
+          "kind": "io",
+          "label": "GPIO25 (22)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SPI0 SCLK"
+          ],
+          "id": "GPIO11",
+          "kind": "io",
+          "label": "GPIO11 (23)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SPI0 CE0"
+          ],
+          "id": "GPIO8",
+          "kind": "io",
+          "label": "GPIO8 (24)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-25",
+          "kind": "ground",
+          "label": "GND (25)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "SPI0 CE1"
+          ],
+          "id": "GPIO7",
+          "kind": "io",
+          "label": "GPIO7 (26)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "ID_SD (HAT EEPROM)",
+            "I2C0 SDA"
+          ],
+          "id": "GPIO0",
+          "kind": "io",
+          "label": "GPIO0 (27)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "ID_SC (HAT EEPROM)",
+            "I2C0 SCL"
+          ],
+          "id": "GPIO1",
+          "kind": "io",
+          "label": "GPIO1 (28)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "GPCLK1"
+          ],
+          "id": "GPIO5",
+          "kind": "io",
+          "label": "GPIO5 (29)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-30",
+          "kind": "ground",
+          "label": "GND (30)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "GPCLK2"
+          ],
+          "id": "GPIO6",
+          "kind": "io",
+          "label": "GPIO6 (31)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "PWM0 CH0"
+          ],
+          "id": "GPIO12",
+          "kind": "io",
+          "label": "GPIO12 (32)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "PWM0 CH1"
+          ],
+          "id": "GPIO13",
+          "kind": "io",
+          "label": "GPIO13 (33)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-34",
+          "kind": "ground",
+          "label": "GND (34)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "PCM FS",
+            "PWM0 CH3",
+            "SPI1 MISO"
+          ],
+          "id": "GPIO19",
+          "kind": "io",
+          "label": "GPIO19 (35)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SPI1 CE2"
+          ],
+          "id": "GPIO16",
+          "kind": "io",
+          "label": "GPIO16 (36)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO26",
+          "kind": "io",
+          "label": "GPIO26 (37)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "PCM DIN",
+            "SPI1 MOSI"
+          ],
+          "id": "GPIO20",
+          "kind": "io",
+          "label": "GPIO20 (38)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-39",
+          "kind": "ground",
+          "label": "GND (39)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "PCM DOUT",
+            "SPI1 SCLK"
+          ],
+          "id": "GPIO21",
+          "kind": "io",
+          "label": "GPIO21 (40)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        }
+      ],
+      "sim": "controller",
+      "supplyMa": 700.0
+    },
+    {
+      "category": "board",
+      "controller": {
+        "anyPinI2c": false,
+        "espChip": null,
+        "ioV": 3.3,
+        "lang": "python",
+        "network": true,
+        "pinMaxMa": 16.0,
+        "railMa": 500.0,
+        "totalMaxMa": 50.0
+      },
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "headers": [
+        {
+          "name": "J8",
+          "pins": [
+            {
+              "label": "3V3 (1)",
+              "pin": "3V3-1"
+            },
+            {
+              "label": "5V (2)",
+              "pin": "5V-2"
+            },
+            {
+              "label": "GPIO2 (3)",
+              "pin": "GPIO2"
+            },
+            {
+              "label": "5V (4)",
+              "pin": "5V-4"
+            },
+            {
+              "label": "GPIO3 (5)",
+              "pin": "GPIO3"
+            },
+            {
+              "label": "GND (6)",
+              "pin": "GND-6"
+            },
+            {
+              "label": "GPIO4 (7)",
+              "pin": "GPIO4"
+            },
+            {
+              "label": "GPIO14 (8)",
+              "pin": "GPIO14"
+            },
+            {
+              "label": "GND (9)",
+              "pin": "GND-9"
+            },
+            {
+              "label": "GPIO15 (10)",
+              "pin": "GPIO15"
+            },
+            {
+              "label": "GPIO17 (11)",
+              "pin": "GPIO17"
+            },
+            {
+              "label": "GPIO18 (12)",
+              "pin": "GPIO18"
+            },
+            {
+              "label": "GPIO27 (13)",
+              "pin": "GPIO27"
+            },
+            {
+              "label": "GND (14)",
+              "pin": "GND-14"
+            },
+            {
+              "label": "GPIO22 (15)",
+              "pin": "GPIO22"
+            },
+            {
+              "label": "GPIO23 (16)",
+              "pin": "GPIO23"
+            },
+            {
+              "label": "3V3 (17)",
+              "pin": "3V3-17"
+            },
+            {
+              "label": "GPIO24 (18)",
+              "pin": "GPIO24"
+            },
+            {
+              "label": "GPIO10 (19)",
+              "pin": "GPIO10"
+            },
+            {
+              "label": "GND (20)",
+              "pin": "GND-20"
+            },
+            {
+              "label": "GPIO9 (21)",
+              "pin": "GPIO9"
+            },
+            {
+              "label": "GPIO25 (22)",
+              "pin": "GPIO25"
+            },
+            {
+              "label": "GPIO11 (23)",
+              "pin": "GPIO11"
+            },
+            {
+              "label": "GPIO8 (24)",
+              "pin": "GPIO8"
+            },
+            {
+              "label": "GND (25)",
+              "pin": "GND-25"
+            },
+            {
+              "label": "GPIO7 (26)",
+              "pin": "GPIO7"
+            },
+            {
+              "label": "GPIO0 (27)",
+              "pin": "GPIO0"
+            },
+            {
+              "label": "GPIO1 (28)",
+              "pin": "GPIO1"
+            },
+            {
+              "label": "GPIO5 (29)",
+              "pin": "GPIO5"
+            },
+            {
+              "label": "GND (30)",
+              "pin": "GND-30"
+            },
+            {
+              "label": "GPIO6 (31)",
+              "pin": "GPIO6"
+            },
+            {
+              "label": "GPIO12 (32)",
+              "pin": "GPIO12"
+            },
+            {
+              "label": "GPIO13 (33)",
+              "pin": "GPIO13"
+            },
+            {
+              "label": "GND (34)",
+              "pin": "GND-34"
+            },
+            {
+              "label": "GPIO19 (35)",
+              "pin": "GPIO19"
+            },
+            {
+              "label": "GPIO16 (36)",
+              "pin": "GPIO16"
+            },
+            {
+              "label": "GPIO26 (37)",
+              "pin": "GPIO26"
+            },
+            {
+              "label": "GPIO20 (38)",
+              "pin": "GPIO20"
+            },
+            {
+              "label": "GND (39)",
+              "pin": "GND-39"
+            },
+            {
+              "label": "GPIO21 (40)",
+              "pin": "GPIO21"
+            }
+          ]
+        }
+      ],
+      "id": "rpizero2w",
+      "name": "Raspberry Pi Zero 2 W",
+      "nameRu": "Raspberry Pi Zero 2 W",
+      "pins": [
+        {
+          "id": "3V3-1",
+          "kind": "power",
+          "label": "3V3 (1)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": true,
+          "v": 3.3
+        },
+        {
+          "id": "5V-2",
+          "kind": "power",
+          "label": "5V (2)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": true,
+          "v": 5.0
+        },
+        {
+          "funcs": [
+            "I2C1 SDA",
+            "SDA"
+          ],
+          "id": "GPIO2",
+          "kind": "io",
+          "label": "GPIO2 (3)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "5V-4",
+          "kind": "power",
+          "label": "5V (4)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": true,
+          "v": 5.0
+        },
+        {
+          "funcs": [
+            "I2C1 SCL",
+            "SCL"
+          ],
+          "id": "GPIO3",
+          "kind": "io",
+          "label": "GPIO3 (5)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-6",
+          "kind": "ground",
+          "label": "GND (6)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "GPCLK0",
+            "1-Wire"
+          ],
+          "id": "GPIO4",
+          "kind": "io",
+          "label": "GPIO4 (7)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "UART0 TX"
+          ],
+          "id": "GPIO14",
+          "kind": "io",
+          "label": "GPIO14 (8)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-9",
+          "kind": "ground",
+          "label": "GND (9)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "UART0 RX"
+          ],
+          "id": "GPIO15",
+          "kind": "io",
+          "label": "GPIO15 (10)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SPI1 CE1"
+          ],
+          "id": "GPIO17",
+          "kind": "io",
+          "label": "GPIO17 (11)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "PCM CLK",
+            "PWM0 CH2",
+            "SPI1 CE0"
+          ],
+          "id": "GPIO18",
+          "kind": "io",
+          "label": "GPIO18 (12)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO27",
+          "kind": "io",
+          "label": "GPIO27 (13)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-14",
+          "kind": "ground",
+          "label": "GND (14)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "GPIO22",
+          "kind": "io",
+          "label": "GPIO22 (15)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO23",
+          "kind": "io",
+          "label": "GPIO23 (16)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "3V3-17",
+          "kind": "power",
+          "label": "3V3 (17)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": true,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO24",
+          "kind": "io",
+          "label": "GPIO24 (18)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SPI0 MOSI"
+          ],
+          "id": "GPIO10",
+          "kind": "io",
+          "label": "GPIO10 (19)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-20",
+          "kind": "ground",
+          "label": "GND (20)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "SPI0 MISO"
+          ],
+          "id": "GPIO9",
+          "kind": "io",
+          "label": "GPIO9 (21)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO25",
+          "kind": "io",
+          "label": "GPIO25 (22)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SPI0 SCLK"
+          ],
+          "id": "GPIO11",
+          "kind": "io",
+          "label": "GPIO11 (23)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SPI0 CE0"
+          ],
+          "id": "GPIO8",
+          "kind": "io",
+          "label": "GPIO8 (24)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-25",
+          "kind": "ground",
+          "label": "GND (25)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "SPI0 CE1"
+          ],
+          "id": "GPIO7",
+          "kind": "io",
+          "label": "GPIO7 (26)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "ID_SD (HAT EEPROM)",
+            "I2C0 SDA"
+          ],
+          "id": "GPIO0",
+          "kind": "io",
+          "label": "GPIO0 (27)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "ID_SC (HAT EEPROM)",
+            "I2C0 SCL"
+          ],
+          "id": "GPIO1",
+          "kind": "io",
+          "label": "GPIO1 (28)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "GPCLK1"
+          ],
+          "id": "GPIO5",
+          "kind": "io",
+          "label": "GPIO5 (29)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-30",
+          "kind": "ground",
+          "label": "GND (30)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "GPCLK2"
+          ],
+          "id": "GPIO6",
+          "kind": "io",
+          "label": "GPIO6 (31)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "PWM0 CH0"
+          ],
+          "id": "GPIO12",
+          "kind": "io",
+          "label": "GPIO12 (32)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "PWM0 CH1"
+          ],
+          "id": "GPIO13",
+          "kind": "io",
+          "label": "GPIO13 (33)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-34",
+          "kind": "ground",
+          "label": "GND (34)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "PCM FS",
+            "PWM0 CH3",
+            "SPI1 MISO"
+          ],
+          "id": "GPIO19",
+          "kind": "io",
+          "label": "GPIO19 (35)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SPI1 CE2"
+          ],
+          "id": "GPIO16",
+          "kind": "io",
+          "label": "GPIO16 (36)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO26",
+          "kind": "io",
+          "label": "GPIO26 (37)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "PCM DIN",
+            "SPI1 MOSI"
+          ],
+          "id": "GPIO20",
+          "kind": "io",
+          "label": "GPIO20 (38)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-39",
+          "kind": "ground",
+          "label": "GND (39)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "PCM DOUT",
+            "SPI1 SCLK"
+          ],
+          "id": "GPIO21",
+          "kind": "io",
+          "label": "GPIO21 (40)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        }
+      ],
+      "sim": "controller",
+      "supplyMa": 300.0
+    },
+    {
+      "category": "board",
+      "controller": {
+        "anyPinI2c": false,
+        "espChip": null,
+        "ioV": 3.3,
+        "lang": "none",
+        "network": true,
+        "pinMaxMa": 0.0,
+        "railMa": 0.0,
+        "totalMaxMa": 0.0
+      },
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "headers": [
+        {
+          "name": "J8",
+          "pins": [
+            {
+              "label": "3V3 (1)",
+              "pin": "3V3-1"
+            },
+            {
+              "label": "5V (2)",
+              "pin": "5V-2"
+            },
+            {
+              "label": "pin 3",
+              "pin": "PIN3"
+            },
+            {
+              "label": "5V (4)",
+              "pin": "5V-4"
+            },
+            {
+              "label": "pin 5",
+              "pin": "PIN5"
+            },
+            {
+              "label": "GND (6)",
+              "pin": "GND-6"
+            },
+            {
+              "label": "pin 7",
+              "pin": "PIN7"
+            },
+            {
+              "label": "pin 8",
+              "pin": "PIN8"
+            },
+            {
+              "label": "GND (9)",
+              "pin": "GND-9"
+            },
+            {
+              "label": "pin 10",
+              "pin": "PIN10"
+            },
+            {
+              "label": "pin 11",
+              "pin": "PIN11"
+            },
+            {
+              "label": "pin 12",
+              "pin": "PIN12"
+            },
+            {
+              "label": "pin 13",
+              "pin": "PIN13"
+            },
+            {
+              "label": "GND (14)",
+              "pin": "GND-14"
+            },
+            {
+              "label": "pin 15",
+              "pin": "PIN15"
+            },
+            {
+              "label": "pin 16",
+              "pin": "PIN16"
+            },
+            {
+              "label": "3V3 (17)",
+              "pin": "3V3-17"
+            },
+            {
+              "label": "pin 18",
+              "pin": "PIN18"
+            },
+            {
+              "label": "pin 19",
+              "pin": "PIN19"
+            },
+            {
+              "label": "GND (20)",
+              "pin": "GND-20"
+            },
+            {
+              "label": "pin 21",
+              "pin": "PIN21"
+            },
+            {
+              "label": "pin 22",
+              "pin": "PIN22"
+            },
+            {
+              "label": "pin 23",
+              "pin": "PIN23"
+            },
+            {
+              "label": "pin 24",
+              "pin": "PIN24"
+            },
+            {
+              "label": "GND (25)",
+              "pin": "GND-25"
+            },
+            {
+              "label": "pin 26",
+              "pin": "PIN26"
+            },
+            {
+              "label": "pin 27",
+              "pin": "PIN27"
+            },
+            {
+              "label": "pin 28",
+              "pin": "PIN28"
+            },
+            {
+              "label": "pin 29",
+              "pin": "PIN29"
+            },
+            {
+              "label": "GND (30)",
+              "pin": "GND-30"
+            },
+            {
+              "label": "pin 31",
+              "pin": "PIN31"
+            },
+            {
+              "label": "pin 32",
+              "pin": "PIN32"
+            },
+            {
+              "label": "pin 33",
+              "pin": "PIN33"
+            },
+            {
+              "label": "GND (34)",
+              "pin": "GND-34"
+            },
+            {
+              "label": "pin 35",
+              "pin": "PIN35"
+            },
+            {
+              "label": "pin 36",
+              "pin": "PIN36"
+            },
+            {
+              "label": "pin 37",
+              "pin": "PIN37"
+            },
+            {
+              "label": "pin 38",
+              "pin": "PIN38"
+            },
+            {
+              "label": "GND (39)",
+              "pin": "GND-39"
+            },
+            {
+              "label": "pin 40",
+              "pin": "PIN40"
+            }
+          ]
+        }
+      ],
+      "id": "jetson-orin-nano",
+      "name": "NVIDIA Jetson Orin Nano",
+      "nameRu": "NVIDIA Jetson Orin Nano",
+      "pins": [
+        {
+          "id": "3V3-1",
+          "kind": "power",
+          "label": "3V3 (1)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": true,
+          "v": 3.3
+        },
+        {
+          "id": "5V-2",
+          "kind": "power",
+          "label": "5V (2)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": true,
+          "v": 5.0
+        },
+        {
+          "funcs": [
+            "SDA"
+          ],
+          "id": "PIN3",
+          "kind": "io",
+          "label": "pin 3",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "5V-4",
+          "kind": "power",
+          "label": "5V (4)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": true,
+          "v": 5.0
+        },
+        {
+          "funcs": [
+            "SCL"
+          ],
+          "id": "PIN5",
+          "kind": "io",
+          "label": "pin 5",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-6",
+          "kind": "ground",
+          "label": "GND (6)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "PIN7",
+          "kind": "io",
+          "label": "pin 7",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "PIN8",
+          "kind": "io",
+          "label": "pin 8",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-9",
+          "kind": "ground",
+          "label": "GND (9)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "PIN10",
+          "kind": "io",
+          "label": "pin 10",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "PIN11",
+          "kind": "io",
+          "label": "pin 11",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "PIN12",
+          "kind": "io",
+          "label": "pin 12",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "PIN13",
+          "kind": "io",
+          "label": "pin 13",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-14",
+          "kind": "ground",
+          "label": "GND (14)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "PIN15",
+          "kind": "io",
+          "label": "pin 15",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "PIN16",
+          "kind": "io",
+          "label": "pin 16",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "3V3-17",
+          "kind": "power",
+          "label": "3V3 (17)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": true,
+          "v": 3.3
+        },
+        {
+          "id": "PIN18",
+          "kind": "io",
+          "label": "pin 18",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "PIN19",
+          "kind": "io",
+          "label": "pin 19",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-20",
+          "kind": "ground",
+          "label": "GND (20)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "PIN21",
+          "kind": "io",
+          "label": "pin 21",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "PIN22",
+          "kind": "io",
+          "label": "pin 22",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "PIN23",
+          "kind": "io",
+          "label": "pin 23",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "PIN24",
+          "kind": "io",
+          "label": "pin 24",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-25",
+          "kind": "ground",
+          "label": "GND (25)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "PIN26",
+          "kind": "io",
+          "label": "pin 26",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "PIN27",
+          "kind": "io",
+          "label": "pin 27",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "PIN28",
+          "kind": "io",
+          "label": "pin 28",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "PIN29",
+          "kind": "io",
+          "label": "pin 29",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-30",
+          "kind": "ground",
+          "label": "GND (30)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "PIN31",
+          "kind": "io",
+          "label": "pin 31",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "PIN32",
+          "kind": "io",
+          "label": "pin 32",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "PIN33",
+          "kind": "io",
+          "label": "pin 33",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-34",
+          "kind": "ground",
+          "label": "GND (34)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "PIN35",
+          "kind": "io",
+          "label": "pin 35",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "PIN36",
+          "kind": "io",
+          "label": "pin 36",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "PIN37",
+          "kind": "io",
+          "label": "pin 37",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "PIN38",
+          "kind": "io",
+          "label": "pin 38",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-39",
+          "kind": "ground",
+          "label": "GND (39)",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "PIN40",
+          "kind": "io",
+          "label": "pin 40",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        }
+      ],
+      "sim": "controller",
+      "supplyMa": 0.0
+    },
+    {
+      "category": "mcu",
+      "controller": {
+        "anyPinI2c": true,
+        "espChip": "esp32",
+        "ioV": 3.3,
+        "lang": "micropython",
+        "network": true,
+        "pinMaxMa": 20.0,
+        "railMa": 500.0,
+        "totalMaxMa": 0.0
+      },
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "headers": [
+        {
+          "name": "J2",
+          "pins": [
+            {
+              "label": "3V3",
+              "pin": "3V3"
+            },
+            {
+              "label": "EN"
+            },
+            {
+              "label": "VP",
+              "pin": "GPIO36"
+            },
+            {
+              "label": "VN",
+              "pin": "GPIO39"
+            },
+            {
+              "label": "34",
+              "pin": "GPIO34"
+            },
+            {
+              "label": "35",
+              "pin": "GPIO35"
+            },
+            {
+              "label": "32",
+              "pin": "GPIO32"
+            },
+            {
+              "label": "33",
+              "pin": "GPIO33"
+            },
+            {
+              "label": "25",
+              "pin": "GPIO25"
+            },
+            {
+              "label": "26",
+              "pin": "GPIO26"
+            },
+            {
+              "label": "27",
+              "pin": "GPIO27"
+            },
+            {
+              "label": "14",
+              "pin": "GPIO14"
+            },
+            {
+              "label": "12",
+              "pin": "GPIO12"
+            },
+            {
+              "label": "GND",
+              "pin": "GND"
+            },
+            {
+              "label": "13",
+              "pin": "GPIO13"
+            },
+            {
+              "label": "D2",
+              "pin": "GPIO9"
+            },
+            {
+              "label": "D3",
+              "pin": "GPIO10"
+            },
+            {
+              "label": "CMD",
+              "pin": "GPIO11"
+            },
+            {
+              "label": "5V",
+              "pin": "5V"
+            }
+          ]
+        },
+        {
+          "name": "J3",
+          "pins": [
+            {
+              "label": "GND",
+              "pin": "GND-2"
+            },
+            {
+              "label": "23",
+              "pin": "GPIO23"
+            },
+            {
+              "label": "22",
+              "pin": "GPIO22"
+            },
+            {
+              "label": "TX",
+              "pin": "GPIO1"
+            },
+            {
+              "label": "RX",
+              "pin": "GPIO3"
+            },
+            {
+              "label": "21",
+              "pin": "GPIO21"
+            },
+            {
+              "label": "GND",
+              "pin": "GND-3"
+            },
+            {
+              "label": "19",
+              "pin": "GPIO19"
+            },
+            {
+              "label": "18",
+              "pin": "GPIO18"
+            },
+            {
+              "label": "5",
+              "pin": "GPIO5"
+            },
+            {
+              "label": "17",
+              "pin": "GPIO17"
+            },
+            {
+              "label": "16",
+              "pin": "GPIO16"
+            },
+            {
+              "label": "4",
+              "pin": "GPIO4"
+            },
+            {
+              "label": "0",
+              "pin": "GPIO0"
+            },
+            {
+              "label": "2",
+              "pin": "GPIO2"
+            },
+            {
+              "label": "15",
+              "pin": "GPIO15"
+            },
+            {
+              "label": "D1",
+              "pin": "GPIO8"
+            },
+            {
+              "label": "D0",
+              "pin": "GPIO7"
+            },
+            {
+              "label": "CLK",
+              "pin": "GPIO6"
+            }
+          ]
+        }
+      ],
+      "id": "esp32-devkitc",
+      "name": "ESP32 DevKitC",
+      "nameRu": "ESP32 DevKitC",
+      "pins": [
+        {
+          "id": "3V3",
+          "kind": "power",
+          "label": "3V3",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": true,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO36",
+          "kind": "io",
+          "label": "GPIO36 (VP)",
+          "output": false,
+          "pullup": false,
+          "role": "inputOnly",
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO39",
+          "kind": "io",
+          "label": "GPIO39 (VN)",
+          "output": false,
+          "pullup": false,
+          "role": "inputOnly",
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO34",
+          "kind": "io",
+          "label": "GPIO34",
+          "output": false,
+          "pullup": false,
+          "role": "inputOnly",
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO35",
+          "kind": "io",
+          "label": "GPIO35",
+          "output": false,
+          "pullup": false,
+          "role": "inputOnly",
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO32",
+          "kind": "io",
+          "label": "GPIO32",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO33",
+          "kind": "io",
+          "label": "GPIO33",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO25",
+          "kind": "io",
+          "label": "GPIO25",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO26",
+          "kind": "io",
+          "label": "GPIO26",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO27",
+          "kind": "io",
+          "label": "GPIO27",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO14",
+          "kind": "io",
+          "label": "GPIO14",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO12",
+          "kind": "io",
+          "label": "GPIO12",
+          "output": false,
+          "pullup": false,
+          "role": "strapping",
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "GPIO13",
+          "kind": "io",
+          "label": "GPIO13",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO9",
+          "kind": "io",
+          "label": "GPIO9 (D2)",
+          "output": false,
+          "pullup": false,
+          "role": "flash",
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO10",
+          "kind": "io",
+          "label": "GPIO10 (D3)",
+          "output": false,
+          "pullup": false,
+          "role": "flash",
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO11",
+          "kind": "io",
+          "label": "GPIO11 (CMD)",
+          "output": false,
+          "pullup": false,
+          "role": "flash",
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "5V",
+          "kind": "power",
+          "label": "5V",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": true,
+          "v": 5.0
+        },
+        {
+          "id": "GND-2",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "GPIO23",
+          "kind": "io",
+          "label": "GPIO23",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SCL"
+          ],
+          "id": "GPIO22",
+          "kind": "io",
+          "label": "GPIO22",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO1",
+          "kind": "io",
+          "label": "GPIO1 (TX)",
+          "output": false,
+          "pullup": false,
+          "role": "console",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO3",
+          "kind": "io",
+          "label": "GPIO3 (RX)",
+          "output": false,
+          "pullup": false,
+          "role": "console",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SDA"
+          ],
+          "id": "GPIO21",
+          "kind": "io",
+          "label": "GPIO21",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-3",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "GPIO19",
+          "kind": "io",
+          "label": "GPIO19",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO18",
+          "kind": "io",
+          "label": "GPIO18",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO5",
+          "kind": "io",
+          "label": "GPIO5",
+          "output": false,
+          "pullup": false,
+          "role": "strapping",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO17",
+          "kind": "io",
+          "label": "GPIO17",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO16",
+          "kind": "io",
+          "label": "GPIO16",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO4",
+          "kind": "io",
+          "label": "GPIO4",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO0",
+          "kind": "io",
+          "label": "GPIO0",
+          "output": false,
+          "pullup": false,
+          "role": "strapping",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO2",
+          "kind": "io",
+          "label": "GPIO2",
+          "output": false,
+          "pullup": false,
+          "role": "strapping",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO15",
+          "kind": "io",
+          "label": "GPIO15",
+          "output": false,
+          "pullup": false,
+          "role": "strapping",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO8",
+          "kind": "io",
+          "label": "GPIO8 (D1)",
+          "output": false,
+          "pullup": false,
+          "role": "flash",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO7",
+          "kind": "io",
+          "label": "GPIO7 (D0)",
+          "output": false,
+          "pullup": false,
+          "role": "flash",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO6",
+          "kind": "io",
+          "label": "GPIO6 (CLK)",
+          "output": false,
+          "pullup": false,
+          "role": "flash",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        }
+      ],
+      "sim": "controller",
+      "supplyMa": 250.0
+    },
+    {
+      "category": "mcu",
+      "controller": {
+        "anyPinI2c": true,
+        "espChip": "esp32S3",
+        "ioV": 3.3,
+        "lang": "micropython",
+        "network": true,
+        "pinMaxMa": 20.0,
+        "railMa": 500.0,
+        "totalMaxMa": 0.0
+      },
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "headers": [
+        {
+          "name": "J1",
+          "pins": [
+            {
+              "label": "3V3",
+              "pin": "3V3"
+            },
+            {
+              "label": "3V3",
+              "pin": "3V3-2"
+            },
+            {
+              "label": "RST"
+            },
+            {
+              "label": "4",
+              "pin": "GPIO4"
+            },
+            {
+              "label": "5",
+              "pin": "GPIO5"
+            },
+            {
+              "label": "6",
+              "pin": "GPIO6"
+            },
+            {
+              "label": "7",
+              "pin": "GPIO7"
+            },
+            {
+              "label": "15",
+              "pin": "GPIO15"
+            },
+            {
+              "label": "16",
+              "pin": "GPIO16"
+            },
+            {
+              "label": "17",
+              "pin": "GPIO17"
+            },
+            {
+              "label": "18",
+              "pin": "GPIO18"
+            },
+            {
+              "label": "8",
+              "pin": "GPIO8"
+            },
+            {
+              "label": "3",
+              "pin": "GPIO3"
+            },
+            {
+              "label": "46",
+              "pin": "GPIO46"
+            },
+            {
+              "label": "9",
+              "pin": "GPIO9"
+            },
+            {
+              "label": "10",
+              "pin": "GPIO10"
+            },
+            {
+              "label": "11",
+              "pin": "GPIO11"
+            },
+            {
+              "label": "12",
+              "pin": "GPIO12"
+            },
+            {
+              "label": "13",
+              "pin": "GPIO13"
+            },
+            {
+              "label": "14",
+              "pin": "GPIO14"
+            },
+            {
+              "label": "5V",
+              "pin": "5V"
+            },
+            {
+              "label": "GND",
+              "pin": "GND"
+            }
+          ]
+        },
+        {
+          "name": "J3",
+          "pins": [
+            {
+              "label": "GND",
+              "pin": "GND-2"
+            },
+            {
+              "label": "TX",
+              "pin": "GPIO43"
+            },
+            {
+              "label": "RX",
+              "pin": "GPIO44"
+            },
+            {
+              "label": "1",
+              "pin": "GPIO1"
+            },
+            {
+              "label": "2",
+              "pin": "GPIO2"
+            },
+            {
+              "label": "42",
+              "pin": "GPIO42"
+            },
+            {
+              "label": "41",
+              "pin": "GPIO41"
+            },
+            {
+              "label": "40",
+              "pin": "GPIO40"
+            },
+            {
+              "label": "39",
+              "pin": "GPIO39"
+            },
+            {
+              "label": "38",
+              "pin": "GPIO38"
+            },
+            {
+              "label": "37",
+              "pin": "GPIO37"
+            },
+            {
+              "label": "36",
+              "pin": "GPIO36"
+            },
+            {
+              "label": "35",
+              "pin": "GPIO35"
+            },
+            {
+              "label": "0",
+              "pin": "GPIO0"
+            },
+            {
+              "label": "45",
+              "pin": "GPIO45"
+            },
+            {
+              "label": "48",
+              "pin": "GPIO48"
+            },
+            {
+              "label": "47",
+              "pin": "GPIO47"
+            },
+            {
+              "label": "21",
+              "pin": "GPIO21"
+            },
+            {
+              "label": "20",
+              "pin": "GPIO20"
+            },
+            {
+              "label": "19",
+              "pin": "GPIO19"
+            },
+            {
+              "label": "GND",
+              "pin": "GND-3"
+            },
+            {
+              "label": "GND",
+              "pin": "GND-4"
+            }
+          ]
+        }
+      ],
+      "id": "esp32s3-devkitc",
+      "name": "ESP32-S3 DevKitC",
+      "nameRu": "ESP32-S3 DevKitC",
+      "pins": [
+        {
+          "id": "3V3",
+          "kind": "power",
+          "label": "3V3",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": true,
+          "v": 3.3
+        },
+        {
+          "id": "3V3-2",
+          "kind": "power",
+          "label": "3V3",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": true,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO4",
+          "kind": "io",
+          "label": "GPIO4",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO5",
+          "kind": "io",
+          "label": "GPIO5",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO6",
+          "kind": "io",
+          "label": "GPIO6",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO7",
+          "kind": "io",
+          "label": "GPIO7",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO15",
+          "kind": "io",
+          "label": "GPIO15",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO16",
+          "kind": "io",
+          "label": "GPIO16",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO17",
+          "kind": "io",
+          "label": "GPIO17",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO18",
+          "kind": "io",
+          "label": "GPIO18",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SDA"
+          ],
+          "id": "GPIO8",
+          "kind": "io",
+          "label": "GPIO8",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO3",
+          "kind": "io",
+          "label": "GPIO3",
+          "output": false,
+          "pullup": false,
+          "role": "strapping",
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO46",
+          "kind": "io",
+          "label": "GPIO46",
+          "output": false,
+          "pullup": false,
+          "role": "strapping",
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SCL"
+          ],
+          "id": "GPIO9",
+          "kind": "io",
+          "label": "GPIO9",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO10",
+          "kind": "io",
+          "label": "GPIO10",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO11",
+          "kind": "io",
+          "label": "GPIO11",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO12",
+          "kind": "io",
+          "label": "GPIO12",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO13",
+          "kind": "io",
+          "label": "GPIO13",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO14",
+          "kind": "io",
+          "label": "GPIO14",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "5V",
+          "kind": "power",
+          "label": "5V",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": true,
+          "v": 5.0
+        },
+        {
+          "id": "GND",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "GND-2",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "GPIO43",
+          "kind": "io",
+          "label": "GPIO43 (TX)",
+          "output": false,
+          "pullup": false,
+          "role": "console",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO44",
+          "kind": "io",
+          "label": "GPIO44 (RX)",
+          "output": false,
+          "pullup": false,
+          "role": "console",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO1",
+          "kind": "io",
+          "label": "GPIO1",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO2",
+          "kind": "io",
+          "label": "GPIO2",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO42",
+          "kind": "io",
+          "label": "GPIO42",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO41",
+          "kind": "io",
+          "label": "GPIO41",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO40",
+          "kind": "io",
+          "label": "GPIO40",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO39",
+          "kind": "io",
+          "label": "GPIO39",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO38",
+          "kind": "io",
+          "label": "GPIO38",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO37",
+          "kind": "io",
+          "label": "GPIO37",
+          "output": false,
+          "pullup": false,
+          "role": "flash",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO36",
+          "kind": "io",
+          "label": "GPIO36",
+          "output": false,
+          "pullup": false,
+          "role": "flash",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO35",
+          "kind": "io",
+          "label": "GPIO35",
+          "output": false,
+          "pullup": false,
+          "role": "flash",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO0",
+          "kind": "io",
+          "label": "GPIO0",
+          "output": false,
+          "pullup": false,
+          "role": "strapping",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO45",
+          "kind": "io",
+          "label": "GPIO45",
+          "output": false,
+          "pullup": false,
+          "role": "strapping",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO48",
+          "kind": "io",
+          "label": "GPIO48",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO47",
+          "kind": "io",
+          "label": "GPIO47",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO21",
+          "kind": "io",
+          "label": "GPIO21",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO20",
+          "kind": "io",
+          "label": "GPIO20",
+          "output": false,
+          "pullup": false,
+          "role": "usb",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO19",
+          "kind": "io",
+          "label": "GPIO19",
+          "output": false,
+          "pullup": false,
+          "role": "usb",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-3",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "GND-4",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        }
+      ],
+      "sim": "controller",
+      "supplyMa": 250.0
+    },
+    {
+      "category": "mcu",
+      "controller": {
+        "anyPinI2c": true,
+        "espChip": "esp32C3",
+        "ioV": 3.3,
+        "lang": "micropython",
+        "network": true,
+        "pinMaxMa": 20.0,
+        "railMa": 500.0,
+        "totalMaxMa": 0.0
+      },
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "headers": [
+        {
+          "name": "J1",
+          "pins": [
+            {
+              "label": "GND",
+              "pin": "GND"
+            },
+            {
+              "label": "3V3",
+              "pin": "3V3"
+            },
+            {
+              "label": "3V3",
+              "pin": "3V3-2"
+            },
+            {
+              "label": "2",
+              "pin": "GPIO2"
+            },
+            {
+              "label": "3",
+              "pin": "GPIO3"
+            },
+            {
+              "label": "GND",
+              "pin": "GND-2"
+            },
+            {
+              "label": "RST"
+            },
+            {
+              "label": "GND",
+              "pin": "GND-3"
+            },
+            {
+              "label": "0",
+              "pin": "GPIO0"
+            },
+            {
+              "label": "1",
+              "pin": "GPIO1"
+            },
+            {
+              "label": "10",
+              "pin": "GPIO10"
+            },
+            {
+              "label": "GND",
+              "pin": "GND-4"
+            },
+            {
+              "label": "5V",
+              "pin": "5V"
+            },
+            {
+              "label": "5V",
+              "pin": "5V-2"
+            },
+            {
+              "label": "GND",
+              "pin": "GND-5"
+            }
+          ]
+        },
+        {
+          "name": "J3",
+          "pins": [
+            {
+              "label": "GND",
+              "pin": "GND-6"
+            },
+            {
+              "label": "TX",
+              "pin": "GPIO21"
+            },
+            {
+              "label": "RX",
+              "pin": "GPIO20"
+            },
+            {
+              "label": "GND",
+              "pin": "GND-7"
+            },
+            {
+              "label": "9",
+              "pin": "GPIO9"
+            },
+            {
+              "label": "8",
+              "pin": "GPIO8"
+            },
+            {
+              "label": "GND",
+              "pin": "GND-8"
+            },
+            {
+              "label": "7",
+              "pin": "GPIO7"
+            },
+            {
+              "label": "6",
+              "pin": "GPIO6"
+            },
+            {
+              "label": "5",
+              "pin": "GPIO5"
+            },
+            {
+              "label": "4",
+              "pin": "GPIO4"
+            },
+            {
+              "label": "GND",
+              "pin": "GND-9"
+            },
+            {
+              "label": "18",
+              "pin": "GPIO18"
+            },
+            {
+              "label": "19",
+              "pin": "GPIO19"
+            },
+            {
+              "label": "GND",
+              "pin": "GND-10"
+            }
+          ]
+        }
+      ],
+      "id": "esp32c3-devkitm",
+      "name": "ESP32-C3 DevKitM",
+      "nameRu": "ESP32-C3 DevKitM",
+      "pins": [
+        {
+          "id": "GND",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "3V3",
+          "kind": "power",
+          "label": "3V3",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": true,
+          "v": 3.3
+        },
+        {
+          "id": "3V3-2",
+          "kind": "power",
+          "label": "3V3",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": true,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO2",
+          "kind": "io",
+          "label": "GPIO2",
+          "output": false,
+          "pullup": false,
+          "role": "strapping",
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO3",
+          "kind": "io",
+          "label": "GPIO3",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-2",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "GND-3",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "GPIO0",
+          "kind": "io",
+          "label": "GPIO0",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO1",
+          "kind": "io",
+          "label": "GPIO1",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO10",
+          "kind": "io",
+          "label": "GPIO10",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-4",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "5V",
+          "kind": "power",
+          "label": "5V",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": true,
+          "v": 5.0
+        },
+        {
+          "id": "5V-2",
+          "kind": "power",
+          "label": "5V",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": true,
+          "v": 5.0
+        },
+        {
+          "id": "GND-5",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "GND-6",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "GPIO21",
+          "kind": "io",
+          "label": "GPIO21 (TX)",
+          "output": false,
+          "pullup": false,
+          "role": "console",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO20",
+          "kind": "io",
+          "label": "GPIO20 (RX)",
+          "output": false,
+          "pullup": false,
+          "role": "console",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-7",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "SCL"
+          ],
+          "id": "GPIO9",
+          "kind": "io",
+          "label": "GPIO9",
+          "output": false,
+          "pullup": false,
+          "role": "strapping",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SDA"
+          ],
+          "id": "GPIO8",
+          "kind": "io",
+          "label": "GPIO8",
+          "output": false,
+          "pullup": false,
+          "role": "strapping",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-8",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "GPIO7",
+          "kind": "io",
+          "label": "GPIO7",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO6",
+          "kind": "io",
+          "label": "GPIO6",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO5",
+          "kind": "io",
+          "label": "GPIO5",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO4",
+          "kind": "io",
+          "label": "GPIO4",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-9",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "GPIO18",
+          "kind": "io",
+          "label": "GPIO18",
+          "output": false,
+          "pullup": false,
+          "role": "usb",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GPIO19",
+          "kind": "io",
+          "label": "GPIO19",
+          "output": false,
+          "pullup": false,
+          "role": "usb",
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-10",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        }
+      ],
+      "sim": "controller",
+      "supplyMa": 150.0
+    },
+    {
+      "category": "mcu",
+      "controller": {
+        "anyPinI2c": false,
+        "espChip": null,
+        "ioV": 3.3,
+        "lang": "micropython",
+        "network": false,
+        "pinMaxMa": 12.0,
+        "railMa": 300.0,
+        "totalMaxMa": 50.0
+      },
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "headers": [
+        {
+          "name": "1-20",
+          "pins": [
+            {
+              "label": "GP0",
+              "pin": "GP0"
+            },
+            {
+              "label": "GP1",
+              "pin": "GP1"
+            },
+            {
+              "label": "GND",
+              "pin": "GND"
+            },
+            {
+              "label": "GP2",
+              "pin": "GP2"
+            },
+            {
+              "label": "GP3",
+              "pin": "GP3"
+            },
+            {
+              "label": "GP4",
+              "pin": "GP4"
+            },
+            {
+              "label": "GP5",
+              "pin": "GP5"
+            },
+            {
+              "label": "GND",
+              "pin": "GND-2"
+            },
+            {
+              "label": "GP6",
+              "pin": "GP6"
+            },
+            {
+              "label": "GP7",
+              "pin": "GP7"
+            },
+            {
+              "label": "GP8",
+              "pin": "GP8"
+            },
+            {
+              "label": "GP9",
+              "pin": "GP9"
+            },
+            {
+              "label": "GND",
+              "pin": "GND-3"
+            },
+            {
+              "label": "GP10",
+              "pin": "GP10"
+            },
+            {
+              "label": "GP11",
+              "pin": "GP11"
+            },
+            {
+              "label": "GP12",
+              "pin": "GP12"
+            },
+            {
+              "label": "GP13",
+              "pin": "GP13"
+            },
+            {
+              "label": "GND",
+              "pin": "GND-4"
+            },
+            {
+              "label": "GP14",
+              "pin": "GP14"
+            },
+            {
+              "label": "GP15",
+              "pin": "GP15"
+            }
+          ]
+        },
+        {
+          "name": "40-21",
+          "pins": [
+            {
+              "label": "VBUS",
+              "pin": "VBUS"
+            },
+            {
+              "label": "VSYS",
+              "pin": "VSYS"
+            },
+            {
+              "label": "GND",
+              "pin": "GND-5"
+            },
+            {
+              "label": "3V3_EN"
+            },
+            {
+              "label": "3V3",
+              "pin": "3V3"
+            },
+            {
+              "label": "ADC_VREF"
+            },
+            {
+              "label": "GP28",
+              "pin": "GP28"
+            },
+            {
+              "label": "AGND"
+            },
+            {
+              "label": "GP27",
+              "pin": "GP27"
+            },
+            {
+              "label": "GP26",
+              "pin": "GP26"
+            },
+            {
+              "label": "RUN"
+            },
+            {
+              "label": "GP22",
+              "pin": "GP22"
+            },
+            {
+              "label": "GND",
+              "pin": "GND-6"
+            },
+            {
+              "label": "GP21",
+              "pin": "GP21"
+            },
+            {
+              "label": "GP20",
+              "pin": "GP20"
+            },
+            {
+              "label": "GP19",
+              "pin": "GP19"
+            },
+            {
+              "label": "GP18",
+              "pin": "GP18"
+            },
+            {
+              "label": "GND",
+              "pin": "GND-7"
+            },
+            {
+              "label": "GP17",
+              "pin": "GP17"
+            },
+            {
+              "label": "GP16",
+              "pin": "GP16"
+            }
+          ]
+        }
+      ],
+      "id": "pico",
+      "name": "Raspberry Pi Pico",
+      "nameRu": "Raspberry Pi Pico",
+      "pins": [
+        {
+          "funcs": [
+            "SDA"
+          ],
+          "id": "GP0",
+          "kind": "io",
+          "label": "GP0",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SCL"
+          ],
+          "id": "GP1",
+          "kind": "io",
+          "label": "GP1",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "SDA"
+          ],
+          "id": "GP2",
+          "kind": "io",
+          "label": "GP2",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SCL"
+          ],
+          "id": "GP3",
+          "kind": "io",
+          "label": "GP3",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SDA"
+          ],
+          "id": "GP4",
+          "kind": "io",
+          "label": "GP4",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SCL"
+          ],
+          "id": "GP5",
+          "kind": "io",
+          "label": "GP5",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-2",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "SDA"
+          ],
+          "id": "GP6",
+          "kind": "io",
+          "label": "GP6",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SCL"
+          ],
+          "id": "GP7",
+          "kind": "io",
+          "label": "GP7",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SDA"
+          ],
+          "id": "GP8",
+          "kind": "io",
+          "label": "GP8",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SCL"
+          ],
+          "id": "GP9",
+          "kind": "io",
+          "label": "GP9",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-3",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "SDA"
+          ],
+          "id": "GP10",
+          "kind": "io",
+          "label": "GP10",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SCL"
+          ],
+          "id": "GP11",
+          "kind": "io",
+          "label": "GP11",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SDA"
+          ],
+          "id": "GP12",
+          "kind": "io",
+          "label": "GP12",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SCL"
+          ],
+          "id": "GP13",
+          "kind": "io",
+          "label": "GP13",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-4",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "SDA"
+          ],
+          "id": "GP14",
+          "kind": "io",
+          "label": "GP14",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SCL"
+          ],
+          "id": "GP15",
+          "kind": "io",
+          "label": "GP15",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "VBUS",
+          "kind": "power",
+          "label": "VBUS",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": true,
+          "v": 5.0
+        },
+        {
+          "id": "VSYS",
+          "kind": "power",
+          "label": "VSYS",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 5.0
+        },
+        {
+          "id": "GND-5",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "3V3",
+          "kind": "power",
+          "label": "3V3(OUT)",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": true,
+          "v": 3.3
+        },
+        {
+          "id": "GP28",
+          "kind": "io",
+          "label": "GP28",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SCL"
+          ],
+          "id": "GP27",
+          "kind": "io",
+          "label": "GP27",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SDA"
+          ],
+          "id": "GP26",
+          "kind": "io",
+          "label": "GP26",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GP22",
+          "kind": "io",
+          "label": "GP22",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-6",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "SCL"
+          ],
+          "id": "GP21",
+          "kind": "io",
+          "label": "GP21",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SDA"
+          ],
+          "id": "GP20",
+          "kind": "io",
+          "label": "GP20",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SCL"
+          ],
+          "id": "GP19",
+          "kind": "io",
+          "label": "GP19",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SDA"
+          ],
+          "id": "GP18",
+          "kind": "io",
+          "label": "GP18",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND-7",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "SCL"
+          ],
+          "id": "GP17",
+          "kind": "io",
+          "label": "GP17",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SDA"
+          ],
+          "id": "GP16",
+          "kind": "io",
+          "label": "GP16",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        }
+      ],
+      "sim": "controller",
+      "supplyMa": 40.0
+    },
+    {
+      "category": "mcu",
+      "controller": {
+        "anyPinI2c": false,
+        "espChip": null,
+        "ioV": 5.0,
+        "lang": "arduino",
+        "network": false,
+        "pinMaxMa": 20.0,
+        "railMa": 50.0,
+        "totalMaxMa": 200.0
+      },
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "id": "arduino-uno",
+      "name": "Arduino Uno",
+      "nameRu": "Arduino Uno",
+      "pins": [
+        {
+          "id": "5V",
+          "kind": "power",
+          "label": "5V",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": true,
+          "v": 5.0
+        },
+        {
+          "id": "3V3",
+          "kind": "power",
+          "label": "3.3V",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": true,
+          "v": 3.3
+        },
+        {
+          "id": "GND",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "GND-2",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "GND-3",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "D0",
+          "kind": "io",
+          "label": "D0",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 5.0
+        },
+        {
+          "id": "D1",
+          "kind": "io",
+          "label": "D1",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 5.0
+        },
+        {
+          "id": "D2",
+          "kind": "io",
+          "label": "D2",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 5.0
+        },
+        {
+          "id": "D3",
+          "kind": "io",
+          "label": "D3",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 5.0
+        },
+        {
+          "id": "D4",
+          "kind": "io",
+          "label": "D4",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 5.0
+        },
+        {
+          "id": "D5",
+          "kind": "io",
+          "label": "D5",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 5.0
+        },
+        {
+          "id": "D6",
+          "kind": "io",
+          "label": "D6",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 5.0
+        },
+        {
+          "id": "D7",
+          "kind": "io",
+          "label": "D7",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 5.0
+        },
+        {
+          "id": "D8",
+          "kind": "io",
+          "label": "D8",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 5.0
+        },
+        {
+          "id": "D9",
+          "kind": "io",
+          "label": "D9",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 5.0
+        },
+        {
+          "id": "D10",
+          "kind": "io",
+          "label": "D10",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 5.0
+        },
+        {
+          "id": "D11",
+          "kind": "io",
+          "label": "D11",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 5.0
+        },
+        {
+          "id": "D12",
+          "kind": "io",
+          "label": "D12",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 5.0
+        },
+        {
+          "id": "D13",
+          "kind": "io",
+          "label": "D13",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 5.0
+        },
+        {
+          "id": "A0",
+          "kind": "io",
+          "label": "A0",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 5.0
+        },
+        {
+          "id": "A1",
+          "kind": "io",
+          "label": "A1",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 5.0
+        },
+        {
+          "id": "A2",
+          "kind": "io",
+          "label": "A2",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 5.0
+        },
+        {
+          "id": "A3",
+          "kind": "io",
+          "label": "A3",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 5.0
+        },
+        {
+          "funcs": [
+            "SDA"
+          ],
+          "id": "A4",
+          "kind": "io",
+          "label": "A4",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 5.0
+        },
+        {
+          "funcs": [
+            "SCL"
+          ],
+          "id": "A5",
+          "kind": "io",
+          "label": "A5",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 5.0
+        }
+      ],
+      "sim": "controller",
+      "supplyMa": 50.0
+    },
+    {
+      "category": "output",
+      "custom": false,
+      "gpioLoadMa": 10.0,
+      "id": "led",
+      "name": "LED module",
+      "nameRu": "Светодиод (модуль с резистором)",
+      "pins": [
+        {
+          "id": "SIG",
+          "kind": "io",
+          "label": "+",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        }
+      ],
+      "props": {
+        "color": "red"
+      },
+      "sim": "led",
+      "supplyMa": 0.0
+    },
+    {
+      "bomNote": "Wired between a GPIO and GND; the controller's pull-up keeps it high until pressed",
+      "bomNoteRu": "Между GPIO и GND: подтяжка контроллера держит 1, пока кнопку не нажмут",
+      "category": "input",
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "id": "button",
+      "name": "Push button",
+      "nameRu": "Кнопка",
+      "pins": [
+        {
+          "id": "SIG",
+          "kind": "io",
+          "label": "SIG",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        }
+      ],
+      "sim": "button",
+      "supplyMa": 0.0
+    },
+    {
+      "bomNote": "COM and NO are the switch: closed while the relay is on",
+      "bomNoteRu": "COM и NO — это контакты: замкнуты, пока реле включено",
+      "category": "output",
+      "custom": false,
+      "gpioLoadMa": 2.0,
+      "id": "relay",
+      "name": "Relay module 5 V",
+      "nameRu": "Модуль реле 5 В",
+      "pins": [
+        {
+          "id": "VCC",
+          "kind": "power",
+          "label": "VCC",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 5.0,
+          "vMax": 5.5,
+          "vMin": 4.5
+        },
+        {
+          "id": "GND",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "IN",
+          "kind": "io",
+          "label": "IN",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "CONTACT"
+          ],
+          "id": "COM",
+          "kind": "power",
+          "label": "COM",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "CONTACT"
+          ],
+          "id": "NO",
+          "kind": "power",
+          "label": "NO",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        }
+      ],
+      "props": {
+        "activeLow": false
+      },
+      "sim": "relay",
+      "supplyMa": 70.0
+    },
+    {
+      "category": "output",
+      "custom": false,
+      "gpioLoadMa": 25.0,
+      "id": "buzzer",
+      "name": "Active buzzer",
+      "nameRu": "Зуммер (активный)",
+      "pins": [
+        {
+          "id": "SIG",
+          "kind": "io",
+          "label": "+",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        }
+      ],
+      "sim": "buzzer",
+      "supplyMa": 0.0
+    },
+    {
+      "category": "output",
+      "custom": false,
+      "gpioLoadMa": 1.0,
+      "id": "servo",
+      "name": "Servo SG90",
+      "nameRu": "Сервопривод SG90",
+      "pins": [
+        {
+          "id": "VCC",
+          "kind": "power",
+          "label": "VCC",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 5.0,
+          "vMax": 6.0,
+          "vMin": 4.8
+        },
+        {
+          "id": "GND",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "SIG",
+          "kind": "io",
+          "label": "PWM",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        }
+      ],
+      "quantities": [
+        {
+          "default": 90.0,
+          "id": "angle",
+          "max": 180.0,
+          "min": 0.0,
+          "unit": "°"
+        }
+      ],
+      "sim": "servo",
+      "supplyMa": 250.0
+    },
+    {
+      "category": "sensor",
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "id": "pir",
+      "name": "Motion sensor HC-SR501",
+      "nameRu": "Датчик движения HC-SR501",
+      "pins": [
+        {
+          "id": "VCC",
+          "kind": "power",
+          "label": "VCC",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 5.0,
+          "vMax": 20.0,
+          "vMin": 4.5
+        },
+        {
+          "id": "OUT",
+          "kind": "io",
+          "label": "OUT",
+          "output": true,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        }
+      ],
+      "quantities": [
+        {
+          "default": 0.0,
+          "id": "motion",
+          "max": 1.0,
+          "min": 0.0,
+          "unit": ""
+        }
+      ],
+      "sim": "pir",
+      "supplyMa": 1.0
+    },
+    {
+      "category": "sensor",
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "i2c": [
+        118,
+        119
+      ],
+      "id": "bme280",
+      "name": "BME280 (I2C)",
+      "nameRu": "BME280 (I2C): температура, влажность, давление",
+      "pins": [
+        {
+          "id": "VCC",
+          "kind": "power",
+          "label": "VIN",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3,
+          "vMax": 3.6,
+          "vMin": 1.8
+        },
+        {
+          "id": "GND",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "SDA"
+          ],
+          "id": "SDA",
+          "kind": "io",
+          "label": "SDA",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SCL"
+          ],
+          "id": "SCL",
+          "kind": "io",
+          "label": "SCL",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        }
+      ],
+      "quantities": [
+        {
+          "default": 22.0,
+          "id": "temperature",
+          "max": 85.0,
+          "min": -40.0,
+          "unit": "°C"
+        },
+        {
+          "default": 45.0,
+          "id": "humidity",
+          "max": 100.0,
+          "min": 0.0,
+          "unit": "%"
+        },
+        {
+          "default": 1013.0,
+          "id": "pressure",
+          "max": 1100.0,
+          "min": 300.0,
+          "unit": "hPa"
+        }
+      ],
+      "sim": "sensor",
+      "supplyMa": 1.0
+    },
+    {
+      "category": "sensor",
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "id": "dht22",
+      "name": "DHT22",
+      "nameRu": "DHT22: температура и влажность",
+      "pins": [
+        {
+          "id": "VCC",
+          "kind": "power",
+          "label": "VCC",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3,
+          "vMax": 6.0,
+          "vMin": 3.3
+        },
+        {
+          "id": "DATA",
+          "kind": "io",
+          "label": "DATA",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        }
+      ],
+      "quantities": [
+        {
+          "default": 22.0,
+          "id": "temperature",
+          "max": 80.0,
+          "min": -40.0,
+          "unit": "°C"
+        },
+        {
+          "default": 45.0,
+          "id": "humidity",
+          "max": 100.0,
+          "min": 0.0,
+          "unit": "%"
+        }
+      ],
+      "sim": "sensor",
+      "supplyMa": 2.0
+    },
+    {
+      "category": "sensor",
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "id": "ds18b20",
+      "name": "DS18B20 (1-Wire)",
+      "nameRu": "DS18B20 (1-Wire): температура",
+      "pins": [
+        {
+          "id": "VCC",
+          "kind": "power",
+          "label": "VDD",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3,
+          "vMax": 5.5,
+          "vMin": 3.0
+        },
+        {
+          "id": "DQ",
+          "kind": "io",
+          "label": "DQ",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "GND",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        }
+      ],
+      "quantities": [
+        {
+          "default": 20.0,
+          "id": "temperature",
+          "max": 125.0,
+          "min": -55.0,
+          "unit": "°C"
+        }
+      ],
+      "sim": "sensor",
+      "supplyMa": 1.0
+    },
+    {
+      "bomNote": "DO goes high when the soil is drier than the module's trimmer setting",
+      "bomNoteRu": "DO даёт 1, когда почва суше, чем выставлено подстроечником модуля",
+      "category": "sensor",
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "id": "soil",
+      "name": "Soil moisture sensor (digital out)",
+      "nameRu": "Датчик влажности почвы (цифровой выход)",
+      "pins": [
+        {
+          "id": "VCC",
+          "kind": "power",
+          "label": "VCC",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3,
+          "vMax": 5.5,
+          "vMin": 3.3
+        },
+        {
+          "id": "GND",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "id": "DO",
+          "kind": "io",
+          "label": "DO",
+          "output": true,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        }
+      ],
+      "props": {
+        "threshold": 35
+      },
+      "quantities": [
+        {
+          "default": 60.0,
+          "id": "moisture",
+          "max": 100.0,
+          "min": 0.0,
+          "unit": "%"
+        }
+      ],
+      "sim": "threshold",
+      "supplyMa": 5.0
+    },
+    {
+      "bomNote": "ECHO is a 5 V signal: a divider (1 kΩ + 2 kΩ) brings it to 3.3 V",
+      "bomNoteRu": "ECHO — сигнал 5 В: делитель (1 кОм + 2 кОм) понижает его до 3,3 В",
+      "category": "sensor",
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "id": "hcsr04",
+      "name": "Ultrasonic distance HC-SR04",
+      "nameRu": "Дальномер HC-SR04",
+      "pins": [
+        {
+          "id": "VCC",
+          "kind": "power",
+          "label": "VCC",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 5.0,
+          "vMax": 5.5,
+          "vMin": 4.5
+        },
+        {
+          "id": "TRIG",
+          "kind": "io",
+          "label": "TRIG",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "id": "ECHO",
+          "kind": "io",
+          "label": "ECHO",
+          "output": true,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 5.0
+        },
+        {
+          "id": "GND",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        }
+      ],
+      "quantities": [
+        {
+          "default": 100.0,
+          "id": "distance",
+          "max": 400.0,
+          "min": 2.0,
+          "unit": "cm"
+        }
+      ],
+      "sim": "sensor",
+      "supplyMa": 15.0
+    },
+    {
+      "category": "display",
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "i2c": [
+        60,
+        61
+      ],
+      "id": "oled",
+      "name": "OLED 128×64 SSD1306 (I2C)",
+      "nameRu": "Дисплей OLED 128×64 SSD1306 (I2C)",
+      "pins": [
+        {
+          "id": "VCC",
+          "kind": "power",
+          "label": "VCC",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3,
+          "vMax": 5.5,
+          "vMin": 3.0
+        },
+        {
+          "id": "GND",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "SDA"
+          ],
+          "id": "SDA",
+          "kind": "io",
+          "label": "SDA",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        },
+        {
+          "funcs": [
+            "SCL"
+          ],
+          "id": "SCL",
+          "kind": "io",
+          "label": "SCL",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 3.3
+        }
+      ],
+      "sim": "display",
+      "supplyMa": 20.0
+    },
+    {
+      "category": "display",
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "i2c": [
+        39,
+        63
+      ],
+      "id": "lcd1602",
+      "name": "LCD 1602 with I2C backpack",
+      "nameRu": "Дисплей LCD 1602 с I2C-модулем",
+      "pins": [
+        {
+          "id": "VCC",
+          "kind": "power",
+          "label": "VCC",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 5.0,
+          "vMax": 5.5,
+          "vMin": 4.5
+        },
+        {
+          "id": "GND",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        },
+        {
+          "funcs": [
+            "SDA"
+          ],
+          "id": "SDA",
+          "kind": "io",
+          "label": "SDA",
+          "output": false,
+          "pullup": true,
+          "side": "l",
+          "source": false,
+          "v": 5.0
+        },
+        {
+          "funcs": [
+            "SCL"
+          ],
+          "id": "SCL",
+          "kind": "io",
+          "label": "SCL",
+          "output": false,
+          "pullup": true,
+          "side": "l",
+          "source": false,
+          "v": 5.0
+        }
+      ],
+      "sim": "display",
+      "supplyMa": 25.0
+    },
+    {
+      "bomNote": "Switched by the relay contacts, powered by the supply — never from a GPIO",
+      "bomNoteRu": "Включается контактами реле, питается от блока питания — никогда от GPIO",
+      "category": "output",
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "id": "pump",
+      "name": "Water pump 5 V (through the relay)",
+      "nameRu": "Насос 5 В (через реле)",
+      "pins": [
+        {
+          "id": "VCC",
+          "kind": "power",
+          "label": "+",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 5.0,
+          "vMax": 6.0,
+          "vMin": 3.0
+        },
+        {
+          "id": "GND",
+          "kind": "ground",
+          "label": "−",
+          "output": false,
+          "pullup": false,
+          "side": "l",
+          "source": false,
+          "v": 0.0
+        }
+      ],
+      "sim": "load",
+      "supplyMa": 400.0
+    },
+    {
+      "category": "power",
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "id": "psu-5v",
+      "name": "Power supply 5 V 3 A",
+      "nameRu": "Блок питания 5 В 3 А",
+      "pins": [
+        {
+          "id": "V5",
+          "kind": "power",
+          "label": "+5V",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": true,
+          "v": 5.0
+        },
+        {
+          "id": "GND",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        }
+      ],
+      "sim": "source",
+      "source": {
+        "capacityMah": null,
+        "cellV": null,
+        "efficiency": null,
+        "maxMa": 3000.0,
+        "v": 5.0
+      },
+      "supplyMa": 0.0
+    },
+    {
+      "category": "power",
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "id": "battery",
+      "name": "Li-ion 18650 2500 mAh + 5 V boost",
+      "nameRu": "Аккумулятор 18650 2500 мА·ч + повышающий модуль 5 В",
+      "pins": [
+        {
+          "id": "V5",
+          "kind": "power",
+          "label": "+5V",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": true,
+          "v": 5.0
+        },
+        {
+          "id": "GND",
+          "kind": "ground",
+          "label": "GND",
+          "output": false,
+          "pullup": false,
+          "side": "r",
+          "source": false,
+          "v": 0.0
+        }
+      ],
+      "sim": "source",
+      "source": {
+        "capacityMah": 2500.0,
+        "cellV": 3.7,
+        "efficiency": 0.85,
+        "maxMa": 1500.0,
+        "v": 5.0
+      },
+      "supplyMa": 0.0
+    },
+    {
+      "bomNote": "Mosquitto on a Pi or a home server; the Apps catalog installs it",
+      "bomNoteRu": "Mosquitto на Pi или домашнем сервере; его ставит каталог «Приложения»",
+      "category": "service",
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "id": "mqtt-broker",
+      "name": "MQTT broker",
+      "nameRu": "MQTT-брокер",
+      "pins": [],
+      "props": {
+        "host": "mqtt.local"
+      },
+      "sim": "broker",
+      "supplyMa": 0.0
+    },
+    {
+      "category": "service",
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "id": "home-assistant",
+      "name": "Home Assistant",
+      "nameRu": "Home Assistant",
+      "pins": [],
+      "sim": "service",
+      "supplyMa": 0.0
+    },
+    {
+      "category": "service",
+      "custom": false,
+      "gpioLoadMa": 0.0,
+      "id": "telegram",
+      "name": "Telegram bot",
+      "nameRu": "Telegram-бот",
+      "pins": [],
+      "sim": "service",
+      "supplyMa": 0.0
+    }
+  ],
+  "templates": [
+    {
+      "format": 2,
+      "links": [
+        {
+          "a": "n1",
+          "b": "n4",
+          "id": "l1",
+          "kind": "mqtt"
+        },
+        {
+          "a": "n5",
+          "b": "n4",
+          "id": "l2",
+          "kind": "mqtt"
+        }
+      ],
+      "name": "Метеостанция",
+      "nodes": [
+        {
+          "id": "n1",
+          "label": "Raspberry Pi",
+          "part": "rpi5",
+          "x": 0.0,
+          "y": 0.0
+        },
+        {
+          "id": "n2",
+          "label": "BME280",
+          "part": "bme280",
+          "rot": 90,
+          "x": 670.0,
+          "y": 40.0
+        },
+        {
+          "id": "n3",
+          "label": "Экран",
+          "part": "oled",
+          "rot": 270,
+          "x": 670.0,
+          "y": 200.0
+        },
+        {
+          "id": "n4",
+          "label": "MQTT",
+          "part": "mqtt-broker",
+          "x": 130.0,
+          "y": -200.0
+        },
+        {
+          "id": "n5",
+          "label": "Home Assistant",
+          "part": "home-assistant",
+          "x": -80.0,
+          "y": -200.0
+        }
+      ],
+      "note": "BME280 и OLED на I2C, показания в Home Assistant",
+      "rules": [
+        {
+          "id": "r1",
+          "name": "Каждую секунду",
+          "node": "n1",
+          "then": [
+            {
+              "after_ms": 0,
+              "kind": "publish",
+              "payload": "{temperature}",
+              "topic": "home/weather"
+            },
+            {
+              "after_ms": 0,
+              "kind": "value",
+              "target": "n3",
+              "value": "{temperature} °C"
+            }
+          ],
+          "when": {
+            "kind": "every",
+            "ms": 1000
+          }
+        },
+        {
+          "id": "r2",
+          "name": "Жарко",
+          "node": "n1",
+          "then": [
+            {
+              "after_ms": 0,
+              "kind": "publish",
+              "payload": "hot",
+              "topic": "home/weather/alert"
+            }
+          ],
+          "when": {
+            "above": 30.0,
+            "below": null,
+            "kind": "sensor",
+            "quantity": "temperature",
+            "sensor": "n2"
+          }
+        }
+      ],
+      "wires": [
+        {
+          "a": {
+            "node": "n2",
+            "pin": "VCC"
+          },
+          "b": {
+            "node": "n1",
+            "pin": "3V3-1"
+          },
+          "id": "w1"
+        },
+        {
+          "a": {
+            "node": "n2",
+            "pin": "GND"
+          },
+          "b": {
+            "node": "n1",
+            "pin": "GND-6"
+          },
+          "id": "w2"
+        },
+        {
+          "a": {
+            "node": "n2",
+            "pin": "SDA"
+          },
+          "b": {
+            "node": "n1",
+            "pin": "GPIO2"
+          },
+          "id": "w3"
+        },
+        {
+          "a": {
+            "node": "n2",
+            "pin": "SCL"
+          },
+          "b": {
+            "node": "n1",
+            "pin": "GPIO3"
+          },
+          "id": "w4"
+        },
+        {
+          "a": {
+            "node": "n3",
+            "pin": "VCC"
+          },
+          "b": {
+            "node": "n1",
+            "pin": "3V3-17"
+          },
+          "id": "w5"
+        },
+        {
+          "a": {
+            "node": "n3",
+            "pin": "GND"
+          },
+          "b": {
+            "node": "n1",
+            "pin": "GND-14"
+          },
+          "id": "w6"
+        },
+        {
+          "a": {
+            "node": "n3",
+            "pin": "SDA"
+          },
+          "b": {
+            "node": "n1",
+            "pin": "GPIO2"
+          },
+          "id": "w7"
+        },
+        {
+          "a": {
+            "node": "n3",
+            "pin": "SCL"
+          },
+          "b": {
+            "node": "n1",
+            "pin": "GPIO3"
+          },
+          "id": "w8"
+        }
+      ]
+    },
+    {
+      "format": 2,
+      "links": [
+        {
+          "a": "n1",
+          "b": "n4",
+          "id": "l1",
+          "kind": "mqtt"
+        },
+        {
+          "a": "n2",
+          "b": "n4",
+          "id": "l2",
+          "kind": "mqtt"
+        }
+      ],
+      "name": "Умное реле",
+      "nodes": [
+        {
+          "id": "n1",
+          "label": "Raspberry Pi",
+          "part": "rpi5",
+          "x": 0.0,
+          "y": 0.0
+        },
+        {
+          "id": "n2",
+          "label": "ESP32",
+          "part": "esp32-devkitc",
+          "x": 1430.0,
+          "y": 0.0
+        },
+        {
+          "id": "n3",
+          "label": "Кнопка",
+          "part": "button",
+          "x": 580.0,
+          "y": 110.0
+        },
+        {
+          "id": "n4",
+          "label": "MQTT",
+          "part": "mqtt-broker",
+          "x": 780.0,
+          "y": -200.0
+        },
+        {
+          "id": "n5",
+          "label": "Реле",
+          "part": "relay",
+          "rot": 180,
+          "x": 870.0,
+          "y": 180.0
+        }
+      ],
+      "note": "Кнопка на Pi → MQTT → реле на ESP32",
+      "rules": [
+        {
+          "id": "r1",
+          "name": "Кнопка → MQTT",
+          "node": "n1",
+          "then": [
+            {
+              "after_ms": 0,
+              "kind": "publish",
+              "payload": "toggle",
+              "topic": "home/relay"
+            }
+          ],
+          "when": {
+            "edge": "falling",
+            "kind": "pin",
+            "pin": "GPIO17"
+          }
+        },
+        {
+          "id": "r2",
+          "name": "MQTT → реле",
+          "node": "n2",
+          "then": [
+            {
+              "after_ms": 0,
+              "kind": "toggle",
+              "pin": "GPIO26"
+            }
+          ],
+          "when": {
+            "kind": "mqtt",
+            "payload": "toggle",
+            "topic": "home/relay"
+          }
+        }
+      ],
+      "wires": [
+        {
+          "a": {
+            "node": "n3",
+            "pin": "SIG"
+          },
+          "b": {
+            "node": "n1",
+            "pin": "GPIO17"
+          },
+          "id": "w1"
+        },
+        {
+          "a": {
+            "node": "n3",
+            "pin": "GND"
+          },
+          "b": {
+            "node": "n1",
+            "pin": "GND-9"
+          },
+          "id": "w2"
+        },
+        {
+          "a": {
+            "node": "n5",
+            "pin": "IN"
+          },
+          "b": {
+            "node": "n2",
+            "pin": "GPIO26"
+          },
+          "id": "w3"
+        },
+        {
+          "a": {
+            "node": "n5",
+            "pin": "VCC"
+          },
+          "b": {
+            "node": "n2",
+            "pin": "5V"
+          },
+          "id": "w4"
+        },
+        {
+          "a": {
+            "node": "n5",
+            "pin": "GND"
+          },
+          "b": {
+            "node": "n2",
+            "pin": "GND"
+          },
+          "id": "w5"
+        }
+      ]
+    },
+    {
+      "format": 2,
+      "links": [],
+      "name": "Полив растений",
+      "nodes": [
+        {
+          "id": "n1",
+          "label": "ESP32",
+          "part": "esp32-devkitc",
+          "x": 690.0,
+          "y": 0.0
+        },
+        {
+          "id": "n2",
+          "label": "Датчик почвы",
+          "part": "soil",
+          "rot": 180,
+          "x": 0.0,
+          "y": 60.0
+        },
+        {
+          "id": "n3",
+          "label": "Блок питания",
+          "part": "psu-5v",
+          "x": 570.0,
+          "y": 520.0
+        },
+        {
+          "id": "n4",
+          "label": "Реле насоса",
+          "part": "relay",
+          "rot": 180,
+          "x": 80.0,
+          "y": 270.0
+        },
+        {
+          "id": "n5",
+          "label": "Насос",
+          "part": "pump",
+          "x": 550.0,
+          "y": 790.0
+        }
+      ],
+      "note": "Сухая земля → насос на 5 секунд",
+      "rules": [
+        {
+          "id": "r1",
+          "name": "Сухо → полить",
+          "node": "n1",
+          "then": [
+            {
+              "after_ms": 0,
+              "kind": "set",
+              "level": true,
+              "pin": "GPIO25"
+            },
+            {
+              "after_ms": 5000,
+              "kind": "set",
+              "level": false,
+              "pin": "GPIO25"
+            }
+          ],
+          "when": {
+            "edge": "rising",
+            "kind": "pin",
+            "pin": "GPIO34"
+          }
+        }
+      ],
+      "wires": [
+        {
+          "a": {
+            "node": "n2",
+            "pin": "VCC"
+          },
+          "b": {
+            "node": "n1",
+            "pin": "3V3"
+          },
+          "id": "w1"
+        },
+        {
+          "a": {
+            "node": "n2",
+            "pin": "GND"
+          },
+          "b": {
+            "node": "n1",
+            "pin": "GND"
+          },
+          "id": "w2"
+        },
+        {
+          "a": {
+            "node": "n2",
+            "pin": "DO"
+          },
+          "b": {
+            "node": "n1",
+            "pin": "GPIO34"
+          },
+          "id": "w3"
+        },
+        {
+          "a": {
+            "node": "n3",
+            "pin": "V5"
+          },
+          "b": {
+            "node": "n1",
+            "pin": "5V"
+          },
+          "id": "w4"
+        },
+        {
+          "a": {
+            "node": "n3",
+            "pin": "GND"
+          },
+          "b": {
+            "node": "n1",
+            "pin": "GND"
+          },
+          "id": "w5"
+        },
+        {
+          "a": {
+            "node": "n4",
+            "pin": "IN"
+          },
+          "b": {
+            "node": "n1",
+            "pin": "GPIO25"
+          },
+          "id": "w6"
+        },
+        {
+          "a": {
+            "node": "n4",
+            "pin": "VCC"
+          },
+          "b": {
+            "node": "n3",
+            "pin": "V5"
+          },
+          "id": "w7"
+        },
+        {
+          "a": {
+            "node": "n4",
+            "pin": "GND"
+          },
+          "b": {
+            "node": "n3",
+            "pin": "GND"
+          },
+          "id": "w8"
+        },
+        {
+          "a": {
+            "node": "n4",
+            "pin": "COM"
+          },
+          "b": {
+            "node": "n3",
+            "pin": "V5"
+          },
+          "id": "w9"
+        },
+        {
+          "a": {
+            "node": "n4",
+            "pin": "NO"
+          },
+          "b": {
+            "node": "n5",
+            "pin": "VCC"
+          },
+          "id": "w10"
+        },
+        {
+          "a": {
+            "node": "n5",
+            "pin": "GND"
+          },
+          "b": {
+            "node": "n3",
+            "pin": "GND"
+          },
+          "id": "w11"
+        }
+      ]
+    },
+    {
+      "format": 2,
+      "links": [
+        {
+          "a": "n1",
+          "b": "n4",
+          "id": "l1",
+          "kind": "mqtt"
+        },
+        {
+          "a": "n5",
+          "b": "n4",
+          "id": "l2",
+          "kind": "mqtt"
+        }
+      ],
+      "name": "Охранная сигнализация",
+      "nodes": [
+        {
+          "id": "n1",
+          "label": "Raspberry Pi",
+          "part": "rpi5",
+          "x": 0.0,
+          "y": 0.0
+        },
+        {
+          "id": "n2",
+          "label": "Датчик движения",
+          "part": "pir",
+          "rot": 90,
+          "x": 630.0,
+          "y": 10.0
+        },
+        {
+          "id": "n3",
+          "label": "Тревога",
+          "part": "led",
+          "rot": 90,
+          "x": 630.0,
+          "y": 250.0
+        },
+        {
+          "id": "n4",
+          "label": "MQTT",
+          "part": "mqtt-broker",
+          "x": 130.0,
+          "y": -200.0
+        },
+        {
+          "id": "n5",
+          "label": "Telegram",
+          "part": "telegram",
+          "x": -80.0,
+          "y": -200.0
+        }
+      ],
+      "note": "Движение → светодиод и сообщение в Telegram",
+      "rules": [
+        {
+          "id": "r1",
+          "name": "Движение → тревога",
+          "node": "n1",
+          "then": [
+            {
+              "after_ms": 0,
+              "kind": "set",
+              "level": true,
+              "pin": "GPIO27"
+            },
+            {
+              "after_ms": 0,
+              "kind": "publish",
+              "payload": "motion",
+              "topic": "home/alarm"
+            },
+            {
+              "after_ms": 10000,
+              "kind": "set",
+              "level": false,
+              "pin": "GPIO27"
+            }
+          ],
+          "when": {
+            "edge": "rising",
+            "kind": "pin",
+            "pin": "GPIO4"
+          }
+        }
+      ],
+      "wires": [
+        {
+          "a": {
+            "node": "n2",
+            "pin": "VCC"
+          },
+          "b": {
+            "node": "n1",
+            "pin": "5V-2"
+          },
+          "id": "w1"
+        },
+        {
+          "a": {
+            "node": "n2",
+            "pin": "GND"
+          },
+          "b": {
+            "node": "n1",
+            "pin": "GND-6"
+          },
+          "id": "w2"
+        },
+        {
+          "a": {
+            "node": "n2",
+            "pin": "OUT"
+          },
+          "b": {
+            "node": "n1",
+            "pin": "GPIO4"
+          },
+          "id": "w3"
+        },
+        {
+          "a": {
+            "node": "n3",
+            "pin": "SIG"
+          },
+          "b": {
+            "node": "n1",
+            "pin": "GPIO27"
+          },
+          "id": "w4"
+        },
+        {
+          "a": {
+            "node": "n3",
+            "pin": "GND"
+          },
+          "b": {
+            "node": "n1",
+            "pin": "GND-14"
+          },
+          "id": "w5"
+        }
+      ]
+    }
+  ]
+}

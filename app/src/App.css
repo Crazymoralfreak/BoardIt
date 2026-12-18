@@ -293,8 +293,46 @@ textarea {
   background: var(--panel);
 }
 
-.card.offline .card-title {
-  opacity: 0.7;
+.board-cards {
+  max-width: 1040px;
+}
+
+.card-forget-gap {
+  visibility: hidden;
+}
+
+.card-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 1px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  cursor: help;
+}
+.card-state .dot {
+  width: 6px;
+  height: 6px;
+}
+.card-state.online {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+}
+.card-state.online .dot {
+  background: var(--ok);
+}
+.card-state.noSsh {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+}
+.card-state.noSsh .dot {
+  background: var(--warn);
+}
+.card-state.offline .dot {
+  background: var(--muted);
 }
 
 .card-title {
@@ -307,7 +345,7 @@ textarea {
 .card-sub {
   color: var(--muted);
   font-size: 12px;
-  margin-left: 16px;
+  margin-top: 2px;
 }
 
 .card-actions {
@@ -2926,18 +2964,35 @@ input.narrow {
 .sys-node {
   cursor: move;
 }
+/* Block view: cards with a colour strip by category */
 .sys-node-box {
   fill: var(--panel);
   stroke: var(--border);
   stroke-width: 1.5;
 }
 .sys-node-head {
-  fill: var(--hover);
+  fill: var(--muted);
   stroke: none;
 }
-.sys-node.cat-board .sys-node-head,
+.sys-node.cat-board .sys-node-head {
+  fill: #2f9e5b;
+}
 .sys-node.cat-mcu .sys-node-head {
-  fill: color-mix(in srgb, var(--accent) 16%, var(--panel));
+  fill: #3b82c4;
+}
+.sys-node.cat-sensor .sys-node-head,
+.sys-node.cat-input .sys-node-head {
+  fill: #8a63d2;
+}
+.sys-node.cat-output .sys-node-head,
+.sys-node.cat-display .sys-node-head {
+  fill: #e08a1e;
+}
+.sys-node.cat-power .sys-node-head {
+  fill: #e5484d;
+}
+.sys-node.cat-service .sys-node-head {
+  fill: var(--link-color);
 }
 .sys-node.cat-service .sys-node-box {
   stroke-dasharray: 5 3;
@@ -2963,34 +3018,136 @@ input.narrow {
   cursor: pointer;
 }
 .sys-node-label {
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 600;
   fill: var(--fg);
 }
 .sys-node-part {
-  font-size: 10px;
+  font-size: 12.5px;
   fill: var(--muted);
 }
 .sys-node-on {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   fill: var(--ok);
 }
 .sys-missing {
-  font-size: 10px;
+  font-size: 12px;
+  font-weight: 600;
   fill: var(--bad);
 }
-.sys-tag text {
-  font-size: 11px;
+.sys-tag {
+  font-size: 13px;
   font-weight: 600;
   fill: var(--fg);
+}
+
+/* Layout view: the parts as they are */
+.sys-part-hit {
+  fill: transparent;
+}
+.sys-silk {
+  pointer-events: none;
+}
+.sys-node.link-from .sys-part-hit {
+  stroke: var(--link-color);
+  stroke-width: 3;
+  stroke-dasharray: 6 4;
+}
+.sys-node.missing .sys-part-hit {
+  stroke: var(--bad);
+  stroke-width: 2.5;
+  stroke-dasharray: 6 4;
+}
+.sys-art-loading {
+  fill: var(--hover);
+}
+.sys-svc {
+  fill: var(--panel);
+  stroke: var(--border);
+  stroke-width: 1.5;
+}
+.sys-svc-name {
+  font-size: 15px;
+  font-weight: 600;
+  fill: var(--fg);
+}
+.sys-svc-host {
+  font-size: 12px;
+  fill: var(--muted);
+}
+.sys-generic-name {
+  font-size: 14px;
+  font-weight: 600;
+  fill: #fff;
+}
+.sys-generic-pin {
+  font-size: 12px;
+  fill: #e8edf2;
+}
+.sys-led-glow {
+  opacity: 0.55;
+  filter: blur(9px);
+  pointer-events: none;
+}
+.sys-buzz {
+  font-size: 22px;
+  fill: var(--accent);
+}
+.sys-over {
+  pointer-events: none;
+}
+.sys-over .sys-pin,
+.sys-over .sys-caption,
+.sys-over .sys-badge,
+.sys-over .sys-live {
+  pointer-events: auto;
+}
+.sys-select {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 7 5;
+}
+.sys-caption {
+  font-size: 15px;
+  font-weight: 650;
+  fill: var(--fg);
+  cursor: move;
+}
+.sys-caption-val {
+  font-weight: 600;
+  fill: var(--accent);
+}
+.sys-caption-on {
+  font-weight: 700;
+  fill: var(--ok);
+}
+.sys-pintag rect {
+  fill: #1f2328;
+  stroke: #00000040;
+}
+.sys-pintag text {
+  font-size: 11px;
+  font-weight: 600;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  fill: #f0f3f6;
+}
+.sys-pintag.tag-power rect {
+  fill: #c93c3c;
+}
+.sys-pintag.tag-ground rect {
+  fill: #3d434a;
+}
+.sys-pintag.idle {
+  opacity: 0.55;
 }
 .sys-badge circle {
   stroke: var(--panel);
   stroke-width: 2;
 }
 .sys-badge text {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   fill: #fff;
 }
@@ -3019,68 +3176,87 @@ input.narrow {
 .sys-pin-hit {
   fill: transparent;
 }
+/* A pin is marked only when it matters: hovered, a wire target, a level, a problem. */
 .sys-pin-dot {
-  fill: var(--panel);
-  stroke: var(--wire-signal);
-  stroke-width: 1.5;
+  fill: none;
+  stroke: none;
+  stroke-width: 2;
 }
-.sys-pin.pin-power .sys-pin-dot {
-  stroke: var(--wire-5v);
+.sys-pin.hover .sys-pin-dot,
+.sys-pin.target .sys-pin-dot {
+  stroke: var(--accent);
+  fill: color-mix(in srgb, var(--accent) 25%, transparent);
 }
-.sys-pin.pin-ground .sys-pin-dot {
-  stroke: var(--wire-ground);
-}
-.sys-pin.role-flash .sys-pin-dot,
-.sys-pin.role-usb .sys-pin-dot {
+.sys-pin.role-flash.target .sys-pin-dot,
+.sys-pin.role-usb.target .sys-pin-dot {
   stroke: var(--muted);
   stroke-dasharray: 2 2;
 }
 .sys-pin.lvl-high .sys-pin-dot {
-  fill: var(--ok);
+  fill: #3ddc84;
+  stroke: #0f5132;
 }
 .sys-pin.lvl-low .sys-pin-dot {
-  fill: var(--border);
+  fill: #6e7781;
+  stroke: #24292f;
 }
 .sys-pin.bad .sys-pin-dot {
   stroke: var(--bad);
   stroke-width: 3;
-}
-.sys-pin.hover .sys-pin-dot {
-  stroke-width: 3;
-}
-.sys-pin-label {
-  font-size: 9.5px;
-  fill: var(--muted);
-}
-.sys-pin.hover .sys-pin-label {
-  fill: var(--fg);
+  fill: color-mix(in srgb, var(--bad) 30%, transparent);
 }
 .sys-wire {
   cursor: pointer;
 }
 .sys-wire-hit {
   stroke: transparent;
-  stroke-width: 10;
+  stroke-width: 12;
   fill: none;
+}
+.sys-wire-edge {
+  fill: none;
+  stroke: #00000059;
+  stroke-width: 4.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }
 .sys-wire-line {
   fill: none;
-  stroke-width: 2;
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.sys-wire-end {
+  stroke: #111;
+  stroke-width: 1.2;
 }
 .sys-wire.selected .sys-wire-line {
-  stroke-width: 3.5;
+  stroke-width: 4.5;
+}
+.sys-wire.selected .sys-wire-edge {
+  stroke: var(--accent);
+  stroke-width: 8;
 }
 .sys-wire.lvl-high .sys-wire-line {
-  stroke-width: 3;
   filter: drop-shadow(0 0 3px var(--ok));
 }
 .sys-wire.lvl-low .sys-wire-line,
 .sys-wire.lvl-float .sys-wire-line {
-  opacity: 0.55;
+  opacity: 0.7;
+}
+.sys-flag-sym {
+  fill: none;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+.sys-flag-text {
+  font-size: 12px;
+  font-weight: 700;
+  fill: var(--fg);
 }
 .sys-rubber {
   stroke: var(--accent);
-  stroke-width: 2;
+  stroke-width: 2.5;
   stroke-dasharray: 5 4;
   fill: none;
 }
@@ -3090,27 +3266,32 @@ input.narrow {
 .sys-link-hit {
   stroke: transparent;
   stroke-width: 12;
+  fill: none;
 }
 .sys-link-line {
   stroke: var(--link-color);
-  stroke-width: 2;
-  stroke-dasharray: 7 5;
+  stroke-width: 2.2;
+  stroke-dasharray: 8 6;
+  fill: none;
 }
 .sys-link.selected .sys-link-line {
   stroke-width: 3.5;
 }
 .sys-link-label {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   fill: var(--link-color);
   text-anchor: middle;
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 4px;
 }
 .sys-pair line {
   stroke: var(--wire-signal);
   stroke-width: 2;
 }
 .sys-pair text {
-  font-size: 10px;
+  font-size: 12px;
   fill: var(--muted);
   text-anchor: middle;
 }

@@ -61,8 +61,10 @@ describe("system geometry", () => {
   it("places pins on their sides", () => {
     const p = pinPositions(sys.nodes[0], board, "layout");
     const g17 = p.find((x) => x.pin.id === "GPIO17")!;
-    expect(g17.x).toBe(nodeBox(board, "layout").w);
-    expect(p.find((x) => x.pin.id === "5V")!.x).toBe(0);
+    expect(g17.dir).toBe("r");
+    expect(g17.x).toBeGreaterThan(nodeBox(board, "layout").w - 20);
+    expect(p.find((x) => x.pin.id === "5V")!.dir).toBe("l");
+    expect(p.find((x) => x.pin.id === "5V")!.x).toBeLessThan(20);
     expect(pinPositions(sys.nodes[0], board, "blocks")).toEqual([]);
   });
   it("colours wires by what they carry", () => {

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.2
+
+- System canvas redrawn: the Layout view shows boards and parts as they look, at their real
+  size, with pins in the order of the real header (part drawings from Wokwi Elements, MIT, and
+  our own). Pin names sit next to the pins in use; "All labels" shows the rest.
+- Wires run straight and at right angles, round parts and captions, and never across another
+  pin; links to services join boards from above.
+- "Power as labels" swaps supply and ground wires for +5V / GND symbols at the pins.
+- "Arrange" lays a system out again; parts turn by 90° (button in the inspector, or R).
+- The dotted background covers the whole canvas at any zoom.
+- Real header pinouts for ESP32 DevKitC, ESP32-S3, ESP32-C3 and Raspberry Pi Pico.
+- A lit LED glows in the emulation; the Blocks view says how many wires join two parts.
+- Board list: each board says plainly whether it is online, offline or has SSH off, and offers
+  the matching action ("Check connection", "How to turn on SSH") instead of a bare "Why?".
+- Systems saved by 0.1.1 are arranged anew when opened (file format 2).
+
 ## 0.1.1
 
 - More boards: every Raspberry Pi (5, 4, 400, 500, 3, Zero 2 W, Compute Module 4/5),

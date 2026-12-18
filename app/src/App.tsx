@@ -82,34 +82,59 @@ function DeviceCard({
 }) {
   const { t } = useT();
   const ssh = device?.ssh ?? "unknown";
-  const sshLabel = ssh === "disabled" ? t("home.sshOff") : ssh === "unknown" ? "…" : "SSH";
+  // One plain status the user can read, and the one action that helps with it.
+  const state = !online ? "offline" : ssh === "disabled" ? "noSsh" : "online";
+  const stateLabel = {
+    online: t("home.stateOnline"),
+    offline: t("home.stateOffline"),
+    noSsh: t("home.stateNoSsh"),
+  }[state];
+  const stateHint = {
+    online: t("home.stateOnlineHint"),
+    offline: t("home.stateOfflineHint"),
+    noSsh: t("home.stateNoSshHint"),
+  }[state];
   return (
     <div className={`card ${online ? "online" : "offline"}`}>
       <div className="card-main">
         <div className="card-title">
-          <span className={`dot ${online ? (ssh === "disabled" ? "warn" : "ok") : "off"}`} />
           {board && (
             <span className="board-icon" title={board.label}>
               {boardIcon(board)}
             </span>
           )}
           {title}
+          <span className={`card-state ${state}`} title={stateHint}>
+            <span className="dot" />
+            {stateLabel}
+          </span>
         </div>
-        <div className="card-sub">{subtitle}</div>
-        {(board?.label ?? device?.model) && (
-          <div className="card-sub">{board?.label ?? device?.model}</div>
-        )}
+        <div className="card-sub">
+          {[subtitle, board?.label ?? device?.model].filter(Boolean).join(" · ")}
+        </div>
       </div>
       <div className="card-actions">
-        {device && <span className={`badge ${ssh}`}>{sshLabel}</span>}
-        {ssh === "disabled" || (!online && onForget) ? (
-          <button onClick={onDiag}>{t("home.why")}</button>
-        ) : null}
-        <button className="primary" onClick={onConnect} disabled={busy || ssh === "disabled"}>
+        {state !== "online" && (
+          <button onClick={onDiag} title={stateHint}>
+            {state === "noSsh" ? t("home.howSsh") : t("home.checkLink")}
+          </button>
+        )}
+        <button className="primary" onClick={onConnect} disabled={busy || state === "noSsh"}>
           {busy ? t("common.connecting") : t("common.connect")}
         </button>
+        {!onForget && (
+          // Keeps "Connect" in line with the saved boards' rows above.
+          <button className="ghost icon card-forget-gap" tabIndex={-1} aria-hidden="true">
+            ✕
+          </button>
+        )}
         {onForget && (
-          <button className="ghost" title={t("home.forget")} onClick={onForget}>
+          <button
+            className="ghost icon"
+            title={t("home.forget")}
+            aria-label={t("home.forget")}
+            onClick={onForget}
+          >
             ✕
           </button>
         )}
@@ -929,7 +954,7 @@ function Main({
           </button>
         </div>
 
-        <section className="group">
+        <section className="group board-cards">
           <h2>{t("home.mine", { count: profiles.length })}</h2>
           {profiles.length === 0 && <p className="empty">{t("home.mineEmpty")}</p>}
           {profiles.map((p) => {
@@ -951,7 +976,7 @@ function Main({
           })}
         </section>
 
-        <section className="group">
+        <section className="group board-cards">
           <h2>{t("home.nearby", { count: nearby.length })}</h2>
           {nearby.length === 0 && (
             <p className="empty">
@@ -964,7 +989,7 @@ function Main({
                     setDiag("raspberrypi.local");
                   }}
                 >
-                  {t("home.why")}
+                  {t("home.findCause")}
                 </a>
               )}
             </p>

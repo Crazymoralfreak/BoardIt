@@ -23,7 +23,8 @@ import {
 import { Canvas, type CanvasHandle, type Live, type Selection } from "./Canvas";
 import { Inspector, describeRule, type I2cHit } from "./Inspector";
 import { BomTable, Panels, type PanelTab } from "./Panels";
-import { bounds, nextId, removeNode, type ViewMode } from "./geometry";
+import { arrange } from "./arrange";
+import { bounds, nextId, removeNode, turnNode, type ViewMode } from "./geometry";
 import { standaloneSvg, svgToPng } from "./exportSvg";
 
 const UNDO_MAX = 100;
@@ -52,6 +53,12 @@ export function SystemPage({
   const [undo, setUndo] = useState<System[]>([]);
   const [redo, setRedo] = useState<System[]>([]);
   const [mode, setMode] = useState<ViewMode>("layout");
+  const [powerLabels, setPowerLabels] = useState(
+    () => localStorage.getItem("boardit.system.powerLabels") === "1",
+  );
+  const [allLabels, setAllLabels] = useState(
+    () => localStorage.getItem("boardit.system.allLabels") === "1",
+  );
   const [tool, setTool] = useState<"select" | "link">("select");
   const [linkKind, setLinkKind] = useState<LinkKind>("wifi");
   const [selection, setSelection] = useState<Selection>(null);
@@ -85,6 +92,11 @@ export function SystemPage({
   }, [sys]);
 
   const defs = useMemo(() => new Map(parts.map((p) => [p.id, p])), [parts]);
+  // For loading before the next render sees the library.
+  const lib = useRef(new Map<string, PartDef>());
+  useEffect(() => {
+    lib.current = defs;
+  }, [defs]);
   const editable = simId === null;
   const partName = useCallback((d?: PartDef) => (d ? (ru ? d.nameRu : d.name) : "?"), [ru]);
 
@@ -99,7 +111,12 @@ export function SystemPage({
     try {
       const r = await systemApi.load(f);
       setFile(f);
-      setSys(r.system);
+      // Saved before parts were drawn at their real size: the old places overlap.
+      setSys(
+        r.system.format < 2 && lib.current.size
+          ? { ...arrange(r.system, lib.current), format: 2 }
+          : r.system,
+      );
       savedAt.current = r.modifiedMs;
       setUndo([]);
       setRedo([]);
@@ -118,10 +135,11 @@ export function SystemPage({
     if (!visible || started.current) return;
     started.current = true;
     void (async () => {
-      const lib = await systemApi.parts();
-      setParts(lib.parts);
-      setPartsDir(lib.dir);
-      if (lib.broken.length) setError(lib.broken.join("\n"));
+      const got = await systemApi.parts();
+      lib.current = new Map(got.parts.map((p) => [p.id, p]));
+      setParts(got.parts);
+      setPartsDir(got.dir);
+      if (got.broken.length) setError(got.broken.join("\n"));
       const list = await refreshList();
       const last = localStorage.getItem("boardit.system.last");
       const pick = list.find((e) => e.file === last) ?? list[0];
@@ -232,6 +250,16 @@ export function SystemPage({
         if (selection.type === "link")
           change({ ...s, links: s.links.filter((l) => l.id !== selection.id) });
         setSelection(null);
+      } else if (
+        e.code === "KeyR" &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        selection?.type === "node" &&
+        editable &&
+        sysRef.current
+      ) {
+        change(turnNode(sysRef.current, selection.id, lib.current));
       } else if (e.key === "Escape") {
         setTool("select");
         setSelection(null);
@@ -741,6 +769,43 @@ export function SystemPage({
             ))}
           </select>
         )}
+        {mode === "layout" && (
+          <>
+            <button
+              className={powerLabels ? "active" : ""}
+              aria-pressed={powerLabels}
+              title={t("system.powerLabelsHint")}
+              onClick={() => {
+                localStorage.setItem("boardit.system.powerLabels", powerLabels ? "0" : "1");
+                setPowerLabels(!powerLabels);
+              }}
+            >
+              ⏚ {t("system.powerLabels")}
+            </button>
+            <button
+              className={allLabels ? "active" : ""}
+              aria-pressed={allLabels}
+              title={t("system.allLabelsHint")}
+              onClick={() => {
+                localStorage.setItem("boardit.system.allLabels", allLabels ? "0" : "1");
+                setAllLabels(!allLabels);
+              }}
+            >
+              {t("system.allLabels")}
+            </button>
+          </>
+        )}
+        <button
+          disabled={!sys || !editable}
+          title={t("system.arrangeHint")}
+          onClick={() => {
+            if (!sys) return;
+            change(arrange(sys, defs));
+            window.setTimeout(() => canvas.current?.fit(), 30);
+          }}
+        >
+          ▦ {t("system.arrange")}
+        </button>
         <button onClick={() => canvas.current?.fit()}>⤢ {t("system.fit")}</button>
         <span className="sep" />
         {simId === null ? (
@@ -855,6 +920,8 @@ export function SystemPage({
               tool={tool}
               linkKind={linkKind}
               russian={ru}
+              powerLabels={powerLabels}
+              allLabels={allLabels}
               labels={{
                 on: t("system.sim.on"),
                 missing: t("system.live.missing"),

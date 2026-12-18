@@ -35,6 +35,7 @@ pub fn add_node(
         label: label.map(str::to_owned).unwrap_or_else(|| def.name.clone()),
         x,
         y,
+        rot: 0,
         props: Default::default(),
         binding: None,
     };
