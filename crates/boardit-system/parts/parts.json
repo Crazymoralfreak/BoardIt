@@ -1,0 +1,186 @@
+[
+  {
+    "id": "led", "name": "LED module", "nameRu": "Светодиод (модуль с резистором)", "category": "output", "sim": "led",
+    "gpioLoadMa": 10,
+    "pins": [
+      {"id": "SIG", "label": "+", "kind": "io", "v": 3.3, "side": "l"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "l"}
+    ],
+    "props": {"color": "red"}
+  },
+  {
+    "id": "button", "name": "Push button", "nameRu": "Кнопка", "category": "input", "sim": "button",
+    "pins": [
+      {"id": "SIG", "label": "SIG", "kind": "io", "v": 3.3, "side": "r"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "r"}
+    ],
+    "bomNote": "Wired between a GPIO and GND; the controller's pull-up keeps it high until pressed",
+    "bomNoteRu": "Между GPIO и GND: подтяжка контроллера держит 1, пока кнопку не нажмут"
+  },
+  {
+    "id": "relay", "name": "Relay module 5 V", "nameRu": "Модуль реле 5 В", "category": "output", "sim": "relay",
+    "supplyMa": 70, "gpioLoadMa": 2,
+    "pins": [
+      {"id": "VCC", "label": "VCC", "kind": "power", "v": 5, "vMin": 4.5, "vMax": 5.5, "side": "l"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "l"},
+      {"id": "IN", "label": "IN", "kind": "io", "v": 3.3, "side": "l"},
+      {"id": "COM", "label": "COM", "kind": "power", "funcs": ["CONTACT"], "side": "r"},
+      {"id": "NO", "label": "NO", "kind": "power", "funcs": ["CONTACT"], "side": "r"}
+    ],
+    "props": {"activeLow": false},
+    "bomNote": "COM and NO are the switch: closed while the relay is on",
+    "bomNoteRu": "COM и NO — это контакты: замкнуты, пока реле включено"
+  },
+  {
+    "id": "buzzer", "name": "Active buzzer", "nameRu": "Зуммер (активный)", "category": "output", "sim": "buzzer",
+    "gpioLoadMa": 25,
+    "pins": [
+      {"id": "SIG", "label": "+", "kind": "io", "v": 3.3, "side": "l"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "l"}
+    ]
+  },
+  {
+    "id": "servo", "name": "Servo SG90", "nameRu": "Сервопривод SG90", "category": "output", "sim": "servo",
+    "supplyMa": 250, "gpioLoadMa": 1,
+    "pins": [
+      {"id": "VCC", "label": "VCC", "kind": "power", "v": 5, "vMin": 4.8, "vMax": 6, "side": "l"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "l"},
+      {"id": "SIG", "label": "PWM", "kind": "io", "v": 3.3, "side": "l"}
+    ],
+    "quantities": [{"id": "angle", "unit": "°", "min": 0, "max": 180, "default": 90}]
+  },
+  {
+    "id": "pir", "name": "Motion sensor HC-SR501", "nameRu": "Датчик движения HC-SR501", "category": "sensor", "sim": "pir",
+    "supplyMa": 1,
+    "pins": [
+      {"id": "VCC", "label": "VCC", "kind": "power", "v": 5, "vMin": 4.5, "vMax": 20, "side": "r"},
+      {"id": "OUT", "label": "OUT", "kind": "io", "v": 3.3, "output": true, "side": "r"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "r"}
+    ],
+    "quantities": [{"id": "motion", "unit": "", "min": 0, "max": 1, "default": 0}]
+  },
+  {
+    "id": "bme280", "name": "BME280 (I2C)", "nameRu": "BME280 (I2C): температура, влажность, давление", "category": "sensor", "sim": "sensor",
+    "supplyMa": 1, "i2c": [118, 119],
+    "pins": [
+      {"id": "VCC", "label": "VIN", "kind": "power", "v": 3.3, "vMin": 1.8, "vMax": 3.6, "side": "r"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "r"},
+      {"id": "SDA", "label": "SDA", "kind": "io", "v": 3.3, "funcs": ["SDA"], "side": "r"},
+      {"id": "SCL", "label": "SCL", "kind": "io", "v": 3.3, "funcs": ["SCL"], "side": "r"}
+    ],
+    "quantities": [
+      {"id": "temperature", "unit": "°C", "min": -40, "max": 85, "default": 22},
+      {"id": "humidity", "unit": "%", "min": 0, "max": 100, "default": 45},
+      {"id": "pressure", "unit": "hPa", "min": 300, "max": 1100, "default": 1013}
+    ]
+  },
+  {
+    "id": "dht22", "name": "DHT22", "nameRu": "DHT22: температура и влажность", "category": "sensor", "sim": "sensor",
+    "supplyMa": 2,
+    "pins": [
+      {"id": "VCC", "label": "VCC", "kind": "power", "v": 3.3, "vMin": 3.3, "vMax": 6, "side": "r"},
+      {"id": "DATA", "label": "DATA", "kind": "io", "v": 3.3, "side": "r"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "r"}
+    ],
+    "quantities": [
+      {"id": "temperature", "unit": "°C", "min": -40, "max": 80, "default": 22},
+      {"id": "humidity", "unit": "%", "min": 0, "max": 100, "default": 45}
+    ]
+  },
+  {
+    "id": "ds18b20", "name": "DS18B20 (1-Wire)", "nameRu": "DS18B20 (1-Wire): температура", "category": "sensor", "sim": "sensor",
+    "supplyMa": 1,
+    "pins": [
+      {"id": "VCC", "label": "VDD", "kind": "power", "v": 3.3, "vMin": 3.0, "vMax": 5.5, "side": "r"},
+      {"id": "DQ", "label": "DQ", "kind": "io", "v": 3.3, "side": "r"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "r"}
+    ],
+    "quantities": [{"id": "temperature", "unit": "°C", "min": -55, "max": 125, "default": 20}]
+  },
+  {
+    "id": "soil", "name": "Soil moisture sensor (digital out)", "nameRu": "Датчик влажности почвы (цифровой выход)", "category": "sensor", "sim": "threshold",
+    "supplyMa": 5,
+    "pins": [
+      {"id": "VCC", "label": "VCC", "kind": "power", "v": 3.3, "vMin": 3.3, "vMax": 5.5, "side": "r"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "r"},
+      {"id": "DO", "label": "DO", "kind": "io", "v": 3.3, "output": true, "side": "r"}
+    ],
+    "quantities": [{"id": "moisture", "unit": "%", "min": 0, "max": 100, "default": 60}],
+    "props": {"threshold": 35},
+    "bomNote": "DO goes high when the soil is drier than the module's trimmer setting",
+    "bomNoteRu": "DO даёт 1, когда почва суше, чем выставлено подстроечником модуля"
+  },
+  {
+    "id": "hcsr04", "name": "Ultrasonic distance HC-SR04", "nameRu": "Дальномер HC-SR04", "category": "sensor", "sim": "sensor",
+    "supplyMa": 15,
+    "pins": [
+      {"id": "VCC", "label": "VCC", "kind": "power", "v": 5, "vMin": 4.5, "vMax": 5.5, "side": "r"},
+      {"id": "TRIG", "label": "TRIG", "kind": "io", "v": 3.3, "side": "r"},
+      {"id": "ECHO", "label": "ECHO", "kind": "io", "v": 5, "output": true, "side": "r"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "r"}
+    ],
+    "quantities": [{"id": "distance", "unit": "cm", "min": 2, "max": 400, "default": 100}],
+    "bomNote": "ECHO is a 5 V signal: a divider (1 kΩ + 2 kΩ) brings it to 3.3 V",
+    "bomNoteRu": "ECHO — сигнал 5 В: делитель (1 кОм + 2 кОм) понижает его до 3,3 В"
+  },
+  {
+    "id": "oled", "name": "OLED 128×64 SSD1306 (I2C)", "nameRu": "Дисплей OLED 128×64 SSD1306 (I2C)", "category": "display", "sim": "display",
+    "supplyMa": 20, "i2c": [60, 61],
+    "pins": [
+      {"id": "VCC", "label": "VCC", "kind": "power", "v": 3.3, "vMin": 3.0, "vMax": 5.5, "side": "l"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "l"},
+      {"id": "SDA", "label": "SDA", "kind": "io", "v": 3.3, "funcs": ["SDA"], "side": "l"},
+      {"id": "SCL", "label": "SCL", "kind": "io", "v": 3.3, "funcs": ["SCL"], "side": "l"}
+    ]
+  },
+  {
+    "id": "lcd1602", "name": "LCD 1602 with I2C backpack", "nameRu": "Дисплей LCD 1602 с I2C-модулем", "category": "display", "sim": "display",
+    "supplyMa": 25, "i2c": [39, 63],
+    "pins": [
+      {"id": "VCC", "label": "VCC", "kind": "power", "v": 5, "vMin": 4.5, "vMax": 5.5, "side": "l"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "l"},
+      {"id": "SDA", "label": "SDA", "kind": "io", "v": 5, "pullup": true, "funcs": ["SDA"], "side": "l"},
+      {"id": "SCL", "label": "SCL", "kind": "io", "v": 5, "pullup": true, "funcs": ["SCL"], "side": "l"}
+    ]
+  },
+  {
+    "id": "pump", "name": "Water pump 5 V (through the relay)", "nameRu": "Насос 5 В (через реле)", "category": "output", "sim": "load",
+    "supplyMa": 400,
+    "pins": [
+      {"id": "VCC", "label": "+", "kind": "power", "v": 5, "vMin": 3, "vMax": 6, "side": "l"},
+      {"id": "GND", "label": "−", "kind": "ground", "side": "l"}
+    ],
+    "bomNote": "Switched by the relay contacts, powered by the supply — never from a GPIO",
+    "bomNoteRu": "Включается контактами реле, питается от блока питания — никогда от GPIO"
+  },
+  {
+    "id": "psu-5v", "name": "Power supply 5 V 3 A", "nameRu": "Блок питания 5 В 3 А", "category": "power", "sim": "source",
+    "source": {"v": 5, "maxMa": 3000},
+    "pins": [
+      {"id": "V5", "label": "+5V", "kind": "power", "v": 5, "source": true, "side": "r"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "r"}
+    ]
+  },
+  {
+    "id": "battery", "name": "Li-ion 18650 2500 mAh + 5 V boost", "nameRu": "Аккумулятор 18650 2500 мА·ч + повышающий модуль 5 В", "category": "power", "sim": "source",
+    "source": {"v": 5, "maxMa": 1500, "capacityMah": 2500, "cellV": 3.7, "efficiency": 0.85},
+    "pins": [
+      {"id": "V5", "label": "+5V", "kind": "power", "v": 5, "source": true, "side": "r"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "r"}
+    ]
+  },
+  {
+    "id": "mqtt-broker", "name": "MQTT broker", "nameRu": "MQTT-брокер", "category": "service", "sim": "broker",
+    "pins": [], "props": {"host": "mqtt.local"},
+    "bomNote": "Mosquitto on a Pi or a home server; the Apps catalog installs it",
+    "bomNoteRu": "Mosquitto на Pi или домашнем сервере; его ставит каталог «Приложения»"
+  },
+  {
+    "id": "home-assistant", "name": "Home Assistant", "nameRu": "Home Assistant", "category": "service", "sim": "service",
+    "pins": []
+  },
+  {
+    "id": "telegram", "name": "Telegram bot", "nameRu": "Telegram-бот", "category": "service", "sim": "service",
+    "pins": []
+  }
+]

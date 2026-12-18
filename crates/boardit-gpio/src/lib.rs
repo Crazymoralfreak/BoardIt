@@ -25,11 +25,25 @@ pub const HELPER: &str = include_str!("helper.py");
 /// base64 inside the command, is written to `$XDG_RUNTIME_DIR` (or /tmp),
 /// started, and removed two seconds later (Python has read it by then).
 pub fn launch_command() -> String {
+    launch_command_with(None)
+}
+
+/// [`launch_command`] for a board that is not a Raspberry Pi: `map` says which gpiochip
+/// line each header pin is ([`header::PinMap::helper_json`]).
+pub fn launch_command_with(map: Option<&header::PinMap>) -> String {
     let b64 = base64_encode(HELPER.as_bytes());
+    let env = map
+        .map(|m| {
+            format!(
+                "BOARDIT_GPIO_MAP_B64='{}' ",
+                base64_encode(m.helper_json().as_bytes())
+            )
+        })
+        .unwrap_or_default();
     format!(
         "d=\"${{XDG_RUNTIME_DIR:-/tmp}}\"; f=\"$d/boardit-gpio-$$.py\"; \
          umask 077; echo '{b64}' | base64 -d > \"$f\" && \
-         {{ (sleep 2; rm -f \"$f\") & python3 -u \"$f\"; }}"
+         {{ (sleep 2; rm -f \"$f\") & {env}python3 -u \"$f\"; }}"
     )
 }
 

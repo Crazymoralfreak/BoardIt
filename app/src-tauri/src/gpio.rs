@@ -83,7 +83,7 @@ impl Link {
 /// Start (or reuse) the helper for connection `id`; returns its hello message.
 pub async fn open(state: &AppState, id: u64, on_event: Channel<Value>) -> UiResult<Value> {
     let conn = state.conns.get(id).await?;
-    let link = ensure(&conn).await?;
+    let link = ensure(state, &conn).await?;
     *link.events.lock().expect("events lock") = Some(on_event);
     let state = link.raw(&Request::State).await?;
     Ok(json!({
@@ -93,17 +93,56 @@ pub async fn open(state: &AppState, id: u64, on_event: Channel<Value>) -> UiResu
     }))
 }
 
-pub(crate) async fn ensure(conn: &Conn) -> UiResult<Arc<Link>> {
+/// Name of the document that keeps the pin map of a saved board.
+pub fn map_doc(profile_id: &str) -> String {
+    format!("gpio-map-{}", profile_id.to_ascii_lowercase())
+}
+
+/// How to start the helper on this board: a Raspberry Pi (or a board not probed yet) as
+/// before; a Pi-compatible header only with the user's pin map.
+fn launch_for(state: &AppState, conn: &Conn) -> UiResult<String> {
+    use boardit_core::board::GpioLayout;
+    let board = state
+        .store
+        .lock()
+        .expect("store")
+        .profiles
+        .iter()
+        .find(|p| p.id == conn.profile_id)
+        .and_then(|p| p.board.clone());
+    match board.map(|b| b.capabilities.gpio) {
+        None | Some(Some(GpioLayout::PiRp1 | GpioLayout::PiBcm)) => {
+            Ok(boardit_gpio::launch_command())
+        }
+        Some(Some(GpioLayout::PiCompatible)) => {
+            let doc = boardit_core::docs::load(&state.data_dir, &map_doc(&conn.profile_id));
+            let map: boardit_gpio::header::PinMap = serde_json::from_value(doc).unwrap_or_default();
+            if map.lines.is_empty() {
+                return Err(UiError::new(
+                    "gpio_map_needed",
+                    "укажите, какие линии gpiochip выведены на пины разъёма",
+                ));
+            }
+            map.validate()
+                .map_err(|e| UiError::new("gpio_map_bad", e))?;
+            Ok(boardit_gpio::launch_command_with(Some(&map)))
+        }
+        Some(_) => Err(UiError::new(
+            "gpio_none",
+            "у этой платы нет разъёма GPIO, с которым работает BoardIt",
+        )),
+    }
+}
+
+pub(crate) async fn ensure(state: &AppState, conn: &Conn) -> UiResult<Arc<Link>> {
     let mut slot = conn.gpio.lock().await;
     if let Some(l) = slot.as_ref()
         && l.is_alive()
     {
         return Ok(l.clone());
     }
-    let (mut reader, writer) = conn
-        .session
-        .exec_stream(&boardit_gpio::launch_command())
-        .await?;
+    let launch = launch_for(state, conn)?;
+    let (mut reader, writer) = conn.session.exec_stream(&launch).await?;
     // Wait for the hello line.
     let mut buf = Vec::<u8>::new();
     let hello = tokio::time::timeout(Duration::from_secs(10), async {
@@ -214,13 +253,13 @@ pub async fn stop(conn: &Conn) {
 
 pub async fn call(state: &AppState, id: u64, request: Request) -> UiResult<Value> {
     let conn = state.conns.get(id).await?;
-    let link = ensure(&conn).await?;
+    let link = ensure(state, &conn).await?;
     link.call(&request).await
 }
 
 pub async fn unlock(state: &AppState, id: u64, on: bool) -> UiResult<()> {
     let conn = state.conns.get(id).await?;
-    let link = ensure(&conn).await?;
+    let link = ensure(state, &conn).await?;
     link.unlocked.store(on, Ordering::Relaxed);
     if !on {
         link.raw(&Request::ReleaseAll).await?;

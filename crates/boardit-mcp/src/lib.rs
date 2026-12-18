@@ -18,11 +18,16 @@ use rmcp::service::{RequestContext, RoleServer};
 use rmcp::transport::stdio;
 use rmcp::{ServerHandler, ServiceExt};
 
-const INSTRUCTIONS: &str = "BoardIt gives access to the user's Raspberry Pi boards. \
-Start with list_boards. Reading (status, files, GPIO levels, screenshots) works once the user \
+const INSTRUCTIONS: &str = "BoardIt gives access to the user's single-board computers \
+(Raspberry Pi of every model, NVIDIA Jetson, other Linux boards), ESP microcontrollers and Linux \
+machines reached over SSH. Start with list_boards: each board says what it is and what it can do; \
+features of one board (Pi 5 power readings, the real-time clock, raspi-config) are missing on others. Reading (status, files, GPIO levels, screenshots) works once the user \
 turned agents on; running commands, writing files and driving GPIO need the user's permission \
 in BoardIt settings and a confirmation in the BoardIt window for every call. \
-GPIO pins are 3.3 V: never suggest wiring 5 V signals, motors or relay coils straight to a pin.";
+GPIO pins are 3.3 V: never suggest wiring 5 V signals, motors or relay coils straight to a pin. \
+The System canvas (system_* tools) designs a whole product from boards, ESPs, parts and links: \
+build it, run system_check until it has no errors, try it with system_simulate, then show the \
+programs from system_code; nothing reaches real hardware from these tools.";
 
 struct BoardItMcp {
     ctx: tools::Ctx,

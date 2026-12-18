@@ -18,6 +18,8 @@ tauri-build = { version = "2", features = [] }
 boardit-core.workspace = true
 boardit-diag.workspace = true
 boardit-discovery.workspace = true
+boardit-esp.workspace = true
+boardit-system.workspace = true
 boardit-gpio.workspace = true
 boardit-mcp.workspace = true
 boardit-provision.workspace = true

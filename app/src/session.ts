@@ -1,5 +1,6 @@
 import { api, type ConnInfo, type ConnectRequest, type TermEvent } from "./api";
 import { currentLanguage, translate } from "./i18n/translate";
+import { VIRTUAL_MODELS, type BoardProfile } from "./boardProfile";
 
 /**
  * A live connection: keeps terminal output in a bounded backlog so a view that
@@ -15,6 +16,8 @@ export class Session {
   exitCode: number | null = null;
   /** The user rebooted the board: reconnect by itself when it is back. */
   expectReboot = false;
+  /** What the board is; null until the first probe answers (then views show everything). */
+  board: BoardProfile | null = null;
   readonly request: ConnectRequest;
   private backlog: string[] = [];
   private backlogSize = 0;
@@ -28,11 +31,27 @@ export class Session {
   static async open(request: ConnectRequest): Promise<Session> {
     const s = new Session(request);
     s.info = await api.connect(request, (e) => s.onEvent(e));
+    void s.probe();
     return s;
   }
 
+  /** Ask the board what it is (one telemetry round trip). */
+  async probe() {
+    try {
+      const t = await api.telemetry(this.info.id);
+      if (t.board) this.setBoard(t.board);
+    } catch {
+      // The views still work without a profile; they show everything.
+    }
+  }
+
+  setBoard(b: BoardProfile) {
+    this.board = b;
+    this.stateListeners.forEach((l) => l());
+  }
+
   /** The board without hardware: only its GPIO view works. */
-  static virtual(title: string): Session {
+  static virtual(title: string, model = "pi5"): Session {
     const s = new Session({ cols: 80, rows: 24 });
     s.info = {
       id: VIRTUAL_ID,
@@ -44,6 +63,7 @@ export class Session {
       keyInstalled: false,
       connectMs: 0,
     };
+    s.board = (VIRTUAL_MODELS.find((m) => m.id === model) ?? VIRTUAL_MODELS[0]).profile;
     return s;
   }
 

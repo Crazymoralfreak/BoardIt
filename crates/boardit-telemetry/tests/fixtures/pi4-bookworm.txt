@@ -1,0 +1,61 @@
+@model
+Raspberry Pi 4 Model B Rev 1.5
+@compatible
+raspberrypi,4-model-b
+brcm,bcm2711
+@cmds
+vcgencmd
+raspi-config
+rpi-eeprom-update
+rpicam-hello
+pinctrl
+gpioinfo
+wayvnc
+@session
+labwc
+Xwayland
+@features
+pcie
+@os
+Debian GNU/Linux 12 (bookworm)
+@kernel
+6.6.51+rpt-rpi-v8
+@arch
+aarch64
+@hostname
+pi4
+@uptime
+812.10
+@temp
+51120
+@thermal
+cpu-thermal 51120
+@throttled
+throttled=0x0
+@freq
+1800000
+@ncpu
+4
+@load
+0.12 0.10 0.05 1/301 1234
+@stat1
+cpu  2000 0 1000 17000 50 0 10 0 0 0
+@stat2
+cpu  2004 0 1002 17040 50 0 10 0 0 0
+@mem
+MemTotal:        3884096 kB
+MemAvailable:    3101204 kB
+SwapTotal:        204796 kB
+SwapFree:         204796 kB
+@disk
+/dev/mmcblk0p2 30351904 5123456 23651024 18% /
+@wifi
+wlan0: 0000   61.  -49.  -256        0      0      0      0      0        0
+@ssid
+HomeNet
+@ip
+192.168.1.61
+@fan
+@tegra
+@nvp
+@end

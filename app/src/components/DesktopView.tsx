@@ -44,6 +44,7 @@ export function DesktopView({ session, active }: { session: Session; active: boo
   const [mic, setMic] = useState<(() => void) | null>(null);
   const [audioNote, setAudioNote] = useState<string | null>(null);
   const { stream: streamRecipe, dialogs: audioDialogs } = useBoardActions(session);
+  const [installing, setInstalling] = useState(false);
 
   // Sound and microphone stop with the view.
   const soundRef = useRef(sound);
@@ -232,10 +233,15 @@ export function DesktopView({ session, active }: { session: Session; active: boo
 
     api
       .desktopStart(id, output || undefined)
-      .then(({ url }) => {
+      .then(({ url, password }) => {
         if (cancelled) return;
         setPhase("connecting");
-        client = new RFB(el, url, { shared: true });
+        // An X11 desktop (x11vnc) has a one-time password only this connection knows.
+        client = new RFB(
+          el,
+          url,
+          password ? { shared: true, credentials: { password } } : { shared: true },
+        );
         client.scaleViewport = true;
         client.resizeSession = false;
         client.background = "#0b0d10";
@@ -346,6 +352,30 @@ export function DesktopView({ session, active }: { session: Session; active: boo
               ? t("desk.closed")
               : t("desk.unavailable");
 
+  /** Install the VNC server the board's desktop needs (asks first), then start again. */
+  const installVnc = async (app: "x11vnc" | "wayvnc") => {
+    setInstalling(true);
+    try {
+      const code = await new Promise<number | null>((resolve, reject) => {
+        streamRecipe(
+          "apps.install",
+          { app },
+          (m) => {
+            if (m.type === "end") resolve(m.code ?? 0);
+          },
+          { title: t("desk.installVnc", { name: app }), text: t("desk.installText") },
+        ).then((started) => started === null && resolve(null), reject);
+      });
+      if (code === 0) {
+        retries.current = 0;
+        setAttempt((a) => a + 1);
+      }
+    } catch (e) {
+      setError(errorOf(e));
+    } finally {
+      setInstalling(false);
+    }
+  };
   return (
     <div className="desk" ref={frame}>
       {audioDialogs}
@@ -444,6 +474,23 @@ export function DesktopView({ session, active }: { session: Session; active: boo
       {error && (
         <div className="desk-error">
           <strong>{t("desk.failed")}</strong> {error.message}
+          {(error.kind === "desktop_no_x11vnc" || error.kind === "desktop_no_wayvnc") && (
+            <div className="row">
+              <button
+                className="primary"
+                disabled={installing}
+                onClick={() =>
+                  void installVnc(error.kind === "desktop_no_x11vnc" ? "x11vnc" : "wayvnc")
+                }
+              >
+                {installing
+                  ? t("desk.installing")
+                  : t("desk.installVnc", {
+                      name: error.kind === "desktop_no_x11vnc" ? "x11vnc" : "wayvnc",
+                    })}
+              </button>
+            </div>
+          )}
         </div>
       )}
       <div className="desk-screen" ref={screen} hidden={phase === "error"} />

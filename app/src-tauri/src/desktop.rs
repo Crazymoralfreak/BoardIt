@@ -33,6 +33,8 @@ pub struct Bridge {
 pub struct DesktopInfo {
     /// WebSocket URL for noVNC.
     pub url: String,
+    /// One-time VNC password of an X11 desktop (x11vnc); none for wayvnc.
+    pub password: Option<String>,
 }
 
 impl From<DesktopError> for UiError {
@@ -41,6 +43,7 @@ impl From<DesktopError> for UiError {
             DesktopError::NoWayland => "desktop_no_wayland",
             DesktopError::X11Session => "desktop_x11",
             DesktopError::NoWayvnc => "desktop_no_wayvnc",
+            DesktopError::NoX11vnc => "desktop_no_x11vnc",
             DesktopError::NoRuntime => "desktop_no_runtime",
             DesktopError::Start(_) => "desktop_start",
         };
@@ -56,7 +59,10 @@ pub async fn start(state: &AppState, id: u64, output: Option<String>) -> UiResul
         && !b.server.is_finished()
         && b.remote.is_alive()
     {
-        return Ok(DesktopInfo { url: b.url.clone() });
+        return Ok(DesktopInfo {
+            url: b.url.clone(),
+            password: b.remote.password.clone(),
+        });
     }
     if let Some(old) = slot.take() {
         old.stop().await;
@@ -99,12 +105,13 @@ pub async fn start(state: &AppState, id: u64, output: Option<String>) -> UiResul
         start_ms = started.elapsed().as_millis() as u64,
         "remote desktop ready"
     );
+    let password = remote.password.clone();
     *slot = Some(Bridge {
         remote,
         server,
         url: url.clone(),
     });
-    Ok(DesktopInfo { url })
+    Ok(DesktopInfo { url, password })
 }
 
 pub async fn stop(conn: &Conn) {
@@ -164,11 +171,15 @@ async fn serve(tcp: TcpStream, conn: &Conn, path: &str, socket: &str) -> Result<
     let ws = tokio_tungstenite::accept_hdr_async(tcp, check)
         .await
         .map_err(|e| e.to_string())?;
-    let stream = conn
-        .session
-        .open_streamlocal(socket)
-        .await
-        .map_err(|e| e.to_string())?;
+    // x11vnc listens on the board's loopback ("tcp:<port>"), wayvnc on a unix socket.
+    let stream = match socket
+        .strip_prefix("tcp:")
+        .and_then(|p| p.parse::<u16>().ok())
+    {
+        Some(port) => conn.session.open_tcp("127.0.0.1", port).await,
+        None => conn.session.open_streamlocal(socket).await,
+    }
+    .map_err(|e| e.to_string())?;
     let (mut rd, mut wr) = tokio::io::split(stream);
     let (mut sink, mut src) = ws.split();
 

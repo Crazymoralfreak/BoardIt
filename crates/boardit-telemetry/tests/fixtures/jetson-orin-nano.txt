@@ -1,0 +1,65 @@
+@model
+NVIDIA Jetson Orin Nano Developer Kit
+@compatible
+nvidia,p3768-0000+p3767-0005
+nvidia,p3767-0005
+nvidia,tegra234
+@cmds
+gpioinfo
+tegrastats
+nvpmodel
+jetson_clocks
+docker
+@session
+Xorg
+gnome-shell
+@features
+rtc
+pcie
+@os
+Ubuntu 22.04.4 LTS
+@kernel
+5.15.136-tegra
+@arch
+aarch64
+@hostname
+jetson
+@uptime
+5123.40
+@temp
+47500
+@thermal
+cpu-thermal 47500
+gpu-thermal 46000
+soc0-thermal 46800
+@throttled
+@freq
+729600
+@ncpu
+6
+@load
+0.31 0.25 0.20 1/612 3021
+@stat1
+cpu  10000 0 5000 85000 100 0 50 0 0 0
+@stat2
+cpu  10010 0 5005 85085 100 0 50 0 0 0
+@mem
+MemTotal:        7802452 kB
+MemAvailable:    5401204 kB
+SwapTotal:       3901212 kB
+SwapFree:        3901212 kB
+@disk
+/dev/nvme0n1p1 122546936 23456780 92830112 21% /
+@wifi
+wlP1p1s0: 0000   58.  -52.  -256        0      0      0      0      0        0
+@ssid
+HomeNet
+@ip
+192.168.1.60
+@fan
+@tegra
+RAM 2448/7620MB (lfb 2x4MB) SWAP 0/3810MB CPU [3%@729,1%@729,0%@729,0%@729,2%@729,1%@729] GR3D_FREQ 12% cpu@47.5C soc2@46.2C VDD_IN 4520mW/4600mW VDD_CPU_GPU_CV 610mW/620mW
+@nvp
+NV Power Mode: 15W
+0
+@end

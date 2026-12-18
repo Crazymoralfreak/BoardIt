@@ -40,6 +40,9 @@ pub struct Profile {
     pub last_address: Option<IpAddr>,
     #[serde(default)]
     pub last_connected_ms: Option<u64>,
+    /// What the board turned out to be on its last connection (icon and model in the list).
+    #[serde(default)]
+    pub board: Option<crate::board::BoardProfile>,
 }
 
 pub fn now_ms() -> u64 {
@@ -72,6 +75,7 @@ impl Profile {
             mac: None,
             last_address: None,
             last_connected_ms: None,
+            board: None,
         }
     }
 }

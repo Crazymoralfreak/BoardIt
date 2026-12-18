@@ -38,6 +38,22 @@ function button(labels: string[]): HTMLButtonElement | null {
   );
 }
 
+/** A top-bar button, also when the row has moved it into its "⋯" menu. */
+async function topButton(labels: string[]): Promise<HTMLButtonElement> {
+  const find = () =>
+    [...document.querySelectorAll("button")].find(
+      (b) => !b.closest("[inert]") && labels.some((l) => b.textContent?.trim().startsWith(l)),
+    ) ?? null;
+  const direct = find();
+  if (direct) return direct;
+  for (const more of document.querySelectorAll<HTMLButtonElement>(".ov-more-btn")) {
+    more.click();
+    const b = await waitFor(find, 2_000).catch(() => null);
+    if (b) return b;
+  }
+  throw new Error(`no button ${labels[0]}`);
+}
+
 const pressKey = (code: string, key: string, ctrl = false) =>
   window.dispatchEvent(
     new KeyboardEvent("keydown", { code, key, ctrlKey: ctrl, bubbles: true, cancelable: true }),
@@ -93,6 +109,32 @@ export async function runSmoke() {
       () => [...document.querySelectorAll(".pane *")].some((el) => el.textContent === "GPIO17"),
       15_000,
     );
+  });
+  await check("System canvas: a template passes its checks and works in the emulator", async () => {
+    (await topButton([`◇ ${en.system.title}`, `◇ ${ru.system.title}`])).click();
+    const tpl = await waitFor(
+      () => document.querySelector<HTMLButtonElement>('[data-template="smart-relay"]'),
+      15_000,
+    );
+    tpl.click();
+    await waitFor(() => document.querySelectorAll(".sys-canvas .sys-node").length >= 5, 15_000);
+    // Checks run a moment after the system loads.
+    await sleep(1_000);
+    const errs = document.querySelectorAll(".sys-findings .level-error");
+    if (errs.length) throw new Error(`checks report ${errs.length} errors`);
+    const start = await waitFor(
+      () => button([`▶ ${en.system.sim.start}`, `▶ ${ru.system.sim.start}`]),
+      5_000,
+    );
+    start.click();
+    const press = await waitFor(
+      () => document.querySelector<SVGGElement>('.sys-node.pressable[role="button"]'),
+      10_000,
+    );
+    press.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await waitFor(() => document.querySelector(".sys-node.on"), 10_000);
+    const stop = button([`■ ${en.system.sim.stop}`, `■ ${ru.system.sim.stop}`]);
+    stop?.click();
   });
   await check("no script errors", () => {
     if (errors.length) throw new Error(errors.slice(0, 5).join(" | "));

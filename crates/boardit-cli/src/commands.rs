@@ -221,7 +221,7 @@ pub async fn scan(seconds: u64, all: bool, no_sweep: bool, json: bool) -> Result
     let started = std::time::Instant::now();
     let config = boardit_discovery::Config {
         sweep: !no_sweep,
-        pi_only: !all,
+        boards_only: !all,
         ..Default::default()
     };
     let (discovery, mut rx) = Discovery::start(config);

@@ -125,7 +125,7 @@
     "collecting": "Collecting data…",
     "unknownBoard": "Unknown board",
     "updated": "updated {time}",
-    "now": "Now: {list}. Check the power supply (a Pi 5 needs 5 V / 5 A) and cooling.",
+    "now": "Now: {list}. Check the power supply (it needs {supply}) and cooling.",
     "past": "Since boot: {list}.",
     "underVoltage": "under-voltage",
     "throttled": "throttling",
@@ -144,7 +144,15 @@
     "fanUptime": "Fan · uptime",
     "rpm": "{value} rpm",
     "uptime": "up {hours} h",
-    "addresses": "Addresses: {list}"
+    "addresses": "Addresses: {list}",
+    "supplyPi5": "5 V / 5 A (27 W)",
+    "supplyPi4": "5 V / 3 A (15 W)",
+    "supplySmall": "5 V / 2.5 A",
+    "supplyOther": "the board's own power supply",
+    "gpuPower": "GPU and power",
+    "watts": "{w} W input",
+    "powerMode": "mode {mode}",
+    "zones": "Temperature sensors:"
   },
   "desk": {
     "starting": "Starting wayvnc on the board…",
@@ -172,7 +180,10 @@
     "soundHint": "Hear the board's desktop sound on this computer (PipeWire)",
     "mic": "Mic",
     "micHint": "Send this computer's microphone to the board's speakers",
-    "micAsk": "Send this computer's microphone to {board}?"
+    "micAsk": "Send this computer's microphone to {board}?",
+    "installVnc": "Install {name} on the board",
+    "installing": "Installing…",
+    "installText": "BoardIt will run apt install on the board. It needs the sudo password and internet access on the board. The server listens only inside the board and is reachable only through this SSH connection."
   },
   "wizard": {
     "title": "New board",
@@ -225,7 +236,8 @@
     "seriesDone": "Card {i} of {n} is ready ({name}).",
     "nextCard": "Next card: {name}",
     "firstApps": "Install at first connection",
-    "firstAppsHint": "When you first connect to the board, BoardIt offers to install these (the board needs internet)."
+    "firstAppsHint": "When you first connect to the board, BoardIt offers to install these (the board needs internet).",
+    "cmHint": "Compute Module 4/5 with eMMC: put the module in boot mode (the nRPIBOOT jumper on the carrier board) and run rpiboot; the eMMC shows up as an ordinary disk, pick it. A module without eMMC is written like any SD card."
   },
   "settings": {
     "title": "Settings",
@@ -266,7 +278,9 @@
     "saved": "Saved",
     "updateStatus": "Status",
     "tmux": "Terminal survives a drop (tmux)",
-    "tmuxHint": "The terminal runs inside tmux on the board: after a dropped connection or a BoardIt restart you return to the same session and long commands keep running. The mouse wheel scrolls history; hold Shift to select text."
+    "tmuxHint": "The terminal runs inside tmux on the board: after a dropped connection or a BoardIt restart you return to the same session and long commands keep running. The mouse wheel scrolls history; hold Shift to select text.",
+    "discoverAll": "Find every device with SSH",
+    "discoverAllHint": "Normally the Nearby list shows only single-board computers: Raspberry Pi and Jetson by their network adapter, Orange Pi, Radxa, Banana Pi and others by their default name. Turn it on to see any Linux machine too: mini PCs, servers, NAS."
   },
   "whatsNew": {
     "title": "What's new in BoardIt {version}",
@@ -285,7 +299,7 @@
       "hotTitle": "{name}: overheating",
       "hotText": "CPU temperature is {temp} °C. Check the cooling.",
       "uvTitle": "{name}: under-voltage",
-      "uvText": "The power supply cannot keep up. Use the official 27 W supply for a Pi 5.",
+      "uvText": "The power supply cannot keep up. Use the board's official supply (27 W for a Pi 5, 15 W for a Pi 4).",
       "offlineTitle": "{name}: connection lost",
       "offlineText": "The board stopped answering. Open BoardIt to reconnect."
     },
@@ -336,7 +350,8 @@
       "analyzer": "Analyzer",
       "buses": "Buses",
       "wiring": "Wiring & code",
-      "scen": "Scenarios"
+      "scen": "Scenarios",
+      "map": "Board pins"
     },
     "starting": "Starting the GPIO helper on the board…",
     "unlock": "Unlock control",
@@ -824,7 +839,7 @@
     "eepromText": "The new version is written to the EEPROM on the next reboot. Do not cut power during it.",
     "configTxt": "File {path}",
     "configHint": "BoardIt saves a copy before every write. A mistake in config.txt can stop the board from booting: then put the card into a computer and restore the copy.",
-    "fanCurve": "Pi 5 fan curve",
+    "fanCurve": "Fan curve (Pi 5)",
     "pcie3": "PCIe Gen 3 for NVMe (faster, but not every drive is stable)",
     "save": "Save to the board…",
     "revert": "Discard edits",
@@ -1495,5 +1510,387 @@
     "stop": "Stop and save the recording",
     "player": "Terminal recording player",
     "replay": "Replay"
+  },
+  "caps": {
+    "needRaspiConfig": "Needs raspi-config: only Raspberry Pi OS has it.",
+    "noEeprom": "This board has no boot EEPROM: Pi 4, 400, 5, 500 and Compute Module 4/5 have one.",
+    "onlyPi5Fan": "The fan curve works only with the fan header of a Pi 5, 500 or CM5.",
+    "onlyPi5Power": "Power per rail is reported only by the PMIC of a Pi 5, 500 or CM5.",
+    "noRtc": "This board has no real-time clock (a Pi 5, 500 and CM5 have one).",
+    "needLabwc": "Kiosk mode works with the labwc desktop (Raspberry Pi OS Bookworm and later), which this board does not run."
+  },
+  "pinmap": {
+    "title": "Header pins of this board",
+    "why": "This board has a Raspberry Pi style header, but its processor lines are its own and change between revisions. BoardIt does not guess them: enter the gpiochip and line from the board's documentation for the pins you need. Pins left empty are not shown and never touched.",
+    "label": "Name",
+    "read": "Show the board's lines (gpioinfo)",
+    "noGpioinfo": "There is no gpioinfo: install the gpiod package on the board.",
+    "physical": "Header pin",
+    "chip": "gpiochip",
+    "line": "Line",
+    "pin": "Pin {n}",
+    "chipOf": "gpiochip of pin {n}",
+    "lineOf": "Line of pin {n}",
+    "bad": "The numbers for position {pos} must be whole numbers from zero.",
+    "safety": "The same protections as on a Raspberry Pi: control is unlocked separately, a line is probed for an outside driver before it becomes an output, and outputs let go on a timer. Supply and ground pins are standard and do not change.",
+    "save": "Save and start"
+  },
+  "jetson": {
+    "title": "Jetson power mode",
+    "current": "Now: {name}",
+    "apply": "Switch",
+    "hint": "Modes come from /etc/nvpmodel.conf on the board. A stronger mode heats the board more: watch the temperature and the power supply. If a mode needs a reboot, nvpmodel says so, and the board reboots only when you tell it to.",
+    "setTitle": "Switch the Jetson to the “{name}” mode?",
+    "setText": "BoardIt will run sudo nvpmodel -m. Clocks and the number of active cores change at once.",
+    "done": "The mode was switched."
+  },
+  "esp": {
+    "title": "ESP",
+    "hint": "ESP boards over USB and on the network: serial monitor, flashing, MicroPython, builds",
+    "usb": "Over USB",
+    "noPorts": "No ESP connected. Plug the board in with a data cable (not a charge-only one).",
+    "nativeUsb": "The ESP's own USB",
+    "adapter": {
+      "espressifUsb": "The ESP's own USB",
+      "cp210x": "CP210x adapter",
+      "ch34x": "CH340/CH9102 adapter",
+      "ftdi": "FTDI adapter",
+      "raspberryPi": "Raspberry Pi",
+      "other": "USB serial port"
+    },
+    "network": "On the network",
+    "search": "Search",
+    "searching": "Searching…",
+    "netHint": "Finds ESPHome, Arduino OTA and Tasmota devices on your network over mDNS.",
+    "netNone": "Nothing answered. Is the device on the same network, and does its firmware announce itself over mDNS?",
+    "kind": {
+      "esphome": "ESPHome",
+      "arduinoOta": "Arduino OTA",
+      "tasmota": "Tasmota"
+    },
+    "kindLabel": "Firmware",
+    "intro": "Plug an ESP32, ESP32-S3, ESP32-C3 or ESP8266 into this computer and it shows up on the left. Here you can watch what the board prints, flash it, work with MicroPython and build Arduino or PlatformIO projects.",
+    "introDrivers": "No port? On Windows, boards with a CP210x or CH340 need the adapter maker's driver.",
+    "tab": {
+      "monitor": "Monitor",
+      "firmware": "Firmware",
+      "files": "MicroPython",
+      "gpio": "GPIO",
+      "build": "Build"
+    },
+    "openWarn": "Open {port}? On most ESP boards opening the port or service commands restart the program on the board. BoardIt opens it gently, but some adapters still reset the board.",
+    "monitorOpen": "Open monitor",
+    "reset": "Restart",
+    "resetHint": "Restart the program on the board (EN pin through RTS)",
+    "stopHint": "Stop the MicroPython program",
+    "saveLog": "Save log",
+    "crash": "The board crashed:",
+    "crashHint": "Backtrace addresses. xtensa-esp32-elf-addr2line with your program's ELF file turns them into function names.",
+    "monitorHint": "What you type goes to the board. On MicroPython this is the interactive REPL.",
+    "chip": "Chip",
+    "crystal": "Crystal",
+    "features": "Features",
+    "chipHint": "The ESP's bootloader reports the model, revision, flash size and MAC.",
+    "chipRead": "Read chip",
+    "bootWarn": "The board goes into its bootloader and then restarts: its program starts over.",
+    "flash": "Flash",
+    "flashing": "Flashing…",
+    "pickBin": "Choose .bin",
+    "noFile": "no file chosen",
+    "imageFor": "Image for {chip}",
+    "notImage": "Not an ESP firmware image (data): set the address yourself",
+    "wrongChip": "This image is built for {image}, but a {chip} is connected. It will not start on this board.",
+    "address": "Address",
+    "addressHint": "0x0 (0x1000 on ESP32 and ESP32-S2) is a full image with the bootloader, 0x10000 is the application alone. BoardIt fills it in from the file.",
+    "flashConfirm": "Write {file} to {port} at {addr}? What was there is overwritten.",
+    "flashed": "Done: the firmware is on the {chip} and the board restarted.",
+    "erase": "Erase flash",
+    "eraseConfirm": "Erase the whole flash of the board on {port}? Its program and all its data (Wi-Fi, files) are gone; only a backup brings them back.",
+    "erased": "The flash is erased.",
+    "backup": "Back up",
+    "backedUp": "Saved {size}. To restore, flash this file at 0x0.",
+    "busy": "{what}: keep the board plugged in…",
+    "mpyHow": "To install MicroPython: download the .bin for your chip from micropython.org, erase the flash and flash the file above. BoardIt checks that the image fits the chip and fills in the address.",
+    "mpyDownload": "Open micropython.org",
+    "mpyHint": "Then open the monitor: you get the >>> prompt, and the MicroPython tab shows the board's files.",
+    "files": "Files on the board",
+    "filesRead": "Show files",
+    "filesHint": "Needs MicroPython on the board. Reading the files stops the program running now (Ctrl-C).",
+    "download": "Download to this computer",
+    "deleteConfirm": "Delete {path} from the board?",
+    "newFile": "New file",
+    "upload": "Upload a file",
+    "mkdir": "New folder",
+    "run": "Run",
+    "runHint": "Run this code on the board without saving it",
+    "repl": "Code on the board",
+    "gpioNeedChip": "To show the pins BoardIt needs to know the chip. It asks MicroPython (or read the chip on the Firmware tab).",
+    "detect": "Detect",
+    "gpioNoTable": "BoardIt has no pin table for {chip} yet.",
+    "readPins": "Read",
+    "live": "Live",
+    "release": "Release",
+    "driveConfirm": "Make GPIO{gpio} an output? If another output drives this pin or it is tied to power or ground, the pin can burn out.",
+    "strapWarn": "This is a strapping pin: its level at reset picks the boot mode. Left driven at the wrong level, the board may not start until it is unplugged.",
+    "role": {
+      "free": "free",
+      "strapping": "strapping: careful",
+      "flash": "flash: hands off",
+      "inputOnly": "input only",
+      "usb": "the board's USB",
+      "console": "UART0, console"
+    },
+    "gpioLegend": "BoardIt never touches the flash and PSRAM pins: switching them crashes the chip. USB and input-only pins never become outputs. Levels are read through MicroPython.",
+    "buildTitle": "Arduino and PlatformIO",
+    "pickProject": "Project folder",
+    "noProject": "no folder chosen",
+    "project": {
+      "arduino": "Arduino sketch: arduino-cli builds it",
+      "platformIo": "PlatformIO project: pio builds it",
+      "none": "There is no .ino or platformio.ini here."
+    },
+    "needArduinoCli": "arduino-cli was not found. Install it from arduino.github.io/arduino-cli and the ESP32 core (arduino-cli core install esp32:esp32), then pick the folder again.",
+    "needPio": "PlatformIO was not found. Install PlatformIO Core (platformio.org/install/cli), then pick the folder again.",
+    "buildOnly": "Build",
+    "buildUpload": "Build and upload to {port}",
+    "uploadConfirm": "Build and write the program to the board on {port}? Its current program is replaced.",
+    "buildOk": "Done",
+    "buildFailed": "Build failed",
+    "buildHint": "BoardIt runs the arduino-cli or pio you have installed and installs nothing itself.",
+    "buildErr": {
+      "no_fqbn": "Set the board's FQBN, e.g. esp32:esp32:esp32s3."
+    },
+    "openWeb": "Open the web page",
+    "ota": "Flash over Wi-Fi (OTA)",
+    "otaPassword": "OTA password",
+    "otaSend": "Send firmware",
+    "otaConfirm": "Send {file} to {name} ({ip})? The program on the device is replaced and it restarts.",
+    "otaDone": "The firmware is in; the device is restarting.",
+    "otaHint": "Needs the application .bin built for this device (no bootloader). The computer and the device share a network; the firewall must let the device connect back.",
+    "netAbout": {
+      "esphome": "ESPHome: logs and updates are in the device's web page or in the ESPHome Dashboard.",
+      "tasmota": "Tasmota: settings, console and updates are on the device's web page.",
+      "arduinoOta": ""
+    }
+  },
+  "system": {
+    "title": "System",
+    "hint": "Canvas: build a product from boards, ESPs, parts and links, check it and emulate it",
+    "about": "Boards, microcontrollers, sensors and services on one canvas: wires between pins, Wi-Fi/MQTT/USB links, electrical checks, emulation and code for every board.",
+    "new": "New system",
+    "newTitle": "New system",
+    "namePlaceholder": "Name, e.g. \"Greenhouse\"",
+    "empty": "Empty",
+    "templates": "Or start from a template",
+    "import": "Open file…",
+    "exportFile": "Save file…",
+    "deleteConfirm": "Delete the system \"{name}\"? Earlier versions stay in the history folder.",
+    "fit": "Fit",
+    "saved": "Saved: {path}",
+    "reloaded": "An agent changed the system over MCP: showing the new version (Ctrl+Z brings back the old one)",
+    "searchParts": "Search parts",
+    "ownParts": "Your own parts: JSON files in {dir}",
+    "passport": "Passport (PDF)",
+    "passportWiring": "Connections",
+    "linkHint": "Link: click the first node, then the second. Esc cancels.",
+    "view": {
+      "layout": "Layout",
+      "blocks": "Blocks"
+    },
+    "link": {
+      "button": "Link",
+      "usb": "USB",
+      "wifi": "Wi-Fi",
+      "bluetooth": "Bluetooth",
+      "mqtt": "MQTT",
+      "ethernet": "Ethernet",
+      "uart": "UART"
+    },
+    "category": {
+      "board": "Boards",
+      "mcu": "Microcontrollers",
+      "input": "Input",
+      "output": "Output",
+      "sensor": "Sensors",
+      "display": "Displays",
+      "power": "Power",
+      "service": "Services"
+    },
+    "quantity": {
+      "temperature": "Temperature",
+      "humidity": "Humidity",
+      "pressure": "Pressure",
+      "moisture": "Soil moisture",
+      "distance": "Distance",
+      "angle": "Angle",
+      "motion": "Motion",
+      "light": "Light"
+    },
+    "panel": {
+      "checks": "Checks",
+      "sim": "Emulation",
+      "code": "Code",
+      "bom": "Parts list",
+      "versions": "Versions",
+      "lessons": "Lessons"
+    },
+    "checks": {
+      "clean": "No problems: safe to build"
+    },
+    "sim": {
+      "start": "Emulate",
+      "stop": "Stop",
+      "running": "Emulating: press buttons on the canvas, move sensor sliders on the right",
+      "idle": "Start the emulation with the Emulate button",
+      "banner": "Emulation: the diagram is read-only. Press buttons with the mouse, click a motion sensor, set sensor values on the right.",
+      "vcd": "Save VCD",
+      "on": "ON",
+      "press": "Press (hold)",
+      "motion": "Motion",
+      "still": "No motion"
+    },
+    "live": {
+      "missing": "not found on the board's I2C bus",
+      "offline": "The board is not connected"
+    },
+    "code": {
+      "none": "No board on the canvas that BoardIt writes programs for",
+      "copy": "Copy",
+      "copied": "Copied",
+      "save": "Save…",
+      "where": "On the board: {file}"
+    },
+    "bom": {
+      "csv": "Save CSV…",
+      "part": "Part",
+      "qty": "Qty",
+      "where": "Where"
+    },
+    "versions": {
+      "none": "No earlier versions yet: they appear with every save",
+      "since": "What changed since {when}",
+      "counts": "Wires {wires}, links {links}, rules changed: {rules}",
+      "restore": "Restore this version"
+    },
+    "deploy": {
+      "button": "Deploy all",
+      "title": "Deploy to the boards",
+      "hint": "Upload each controller's program to the board bound to it",
+      "confirm": "Write the programs to the boards? Files with the same names are replaced, an ESP restarts when its port opens.",
+      "toBoard": "{node}: {file} over SSH",
+      "toEsp": "{node}: /main.py on {port}",
+      "offline": "{node}: the board is not connected",
+      "unbound": "{node}: not bound to a real board",
+      "skipped": "Skipped:",
+      "nothing": "Nothing to deploy: bind nodes to connected boards or ESPs (on the right, \"Real board\").",
+      "withErrors": "Careful: the checks have {n} errors, the wiring may damage hardware."
+    },
+    "inspector": {
+      "empty": "Select a node, a wire or a link.",
+      "howWire": "Wire: drag from one pin to another.",
+      "howLink": "Wi-Fi, MQTT, USB… link: the Link button at the top.",
+      "wire": "Wire",
+      "link": "Link",
+      "kind": "Kind",
+      "note": "Note",
+      "autoColor": "Colour by purpose",
+      "delete": "Delete",
+      "deleteNode": "Delete node",
+      "label": "Label",
+      "activeLow": "Switches on at low level (active low)",
+      "address": "I2C address",
+      "threshold": "Dryness threshold, %",
+      "host": "Broker address",
+      "real": "Real board",
+      "notBound": "Not bound",
+      "bindBoard": "A bound board shows its GPIO levels and temperature on the canvas; Deploy all uploads its program.",
+      "bindEsp": "An ESP with MicroPython: Deploy all writes the program to /main.py.",
+      "openBoard": "Open the board",
+      "scanI2c": "Find I2C sensors",
+      "scanNone": "Nothing found on the I2C bus",
+      "scanPresent": "already on the canvas",
+      "scanUnknown": "unknown device"
+    },
+    "rule": {
+      "title": "Rules",
+      "hint": "What the board does: \"when… then…\". The emulator runs the rules, and the code is written from them.",
+      "add": "Rule",
+      "edit": "Edit",
+      "name": "Name",
+      "when": "When",
+      "then": "Then",
+      "addAction": "Action",
+      "afterMs": "after, ms",
+      "placeholders": "A reading can go into text: {temperature}, {moisture}…",
+      "trigger": {
+        "start": "At start",
+        "pin": "A pin changes",
+        "every": "Every N ms",
+        "mqtt": "MQTT message",
+        "sensor": "A sensor reading",
+        "message": "A message over a link"
+      },
+      "action": {
+        "set": "Set a pin",
+        "toggle": "Toggle a pin",
+        "publish": "Publish to MQTT",
+        "send": "Send to a node",
+        "value": "Show / turn",
+        "log": "Log"
+      },
+      "edge": {
+        "falling": "falling (1→0)",
+        "rising": "rising (0→1)",
+        "change": "any change"
+      },
+      "w": {
+        "start": "at start",
+        "pin": "{pin}: {edge}",
+        "every": "every {s} s",
+        "mqtt": "MQTT {topic}",
+        "sensor": "{sensor}: {q} {cond}",
+        "message": "a message over a link"
+      },
+      "after": "after {s} s",
+      "a": {
+        "set": "{pin} = {level}",
+        "toggle": "toggle {pin}",
+        "publish": "MQTT {topic}: {payload}",
+        "send": "{to} ← {payload}",
+        "value": "{target} ← {value}",
+        "log": "log: {text}"
+      }
+    },
+    "lesson": {
+      "led": {
+        "title": "LED",
+        "about": "The first circuit: an LED on a GPIO pin, lit by a rule."
+      },
+      "button": {
+        "title": "Button",
+        "about": "A button pulls a pin to ground; the internal pull-up keeps it at 1, a press gives a falling edge."
+      },
+      "i2c": {
+        "title": "I2C sensor",
+        "about": "A sensor on the I2C bus: two data wires (SDA, SCL), 3.3 V power and ground."
+      },
+      "step": {
+        "board": "Add a board or a microcontroller (left, Boards)",
+        "addLed": "Add an LED (Output)",
+        "ledSig": "Wire the LED's SIG to any GPIO of the board",
+        "ledGnd": "Wire the LED's GND to the board's ground",
+        "ledRule": "Give the board a rule \"At start → set the pin = 1\"",
+        "addButton": "Add a button (Input)",
+        "buttonSig": "Wire the button's SIG to a GPIO of the board",
+        "buttonGnd": "Wire the button's GND to the board's ground",
+        "buttonRule": "Add a rule on that pin with a falling edge (a press)",
+        "addSensor": "Add an I2C sensor, e.g. BME280",
+        "sda": "Wire the sensor's SDA to the board's SDA pin",
+        "scl": "Wire the sensor's SCL to the board's SCL pin",
+        "power": "Give the sensor 3.3 V and ground",
+        "clean": "Make the Checks show no errors"
+      },
+      "finished": "Lesson done! Start the emulation and see it work."
+    }
   }
 }

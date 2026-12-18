@@ -1,3 +1,4 @@
+import { NotHere } from "../ui/NotHere";
 import { useCallback, useEffect, useState } from "react";
 import { errorOf } from "../api";
 import { useT } from "../i18n";
@@ -45,7 +46,17 @@ export function KioskCard({ session }: { session: Session }) {
     void load();
   }, [load]);
 
-  if (!k?.labwc) return dialogs;
+  if (!k?.labwc) {
+    // Known board without it: say why; unknown board or still loading: nothing.
+    if (session.board && (k !== null || !session.board.capabilities.labwc))
+      return (
+        <>
+          {dialogs}
+          <NotHere title={t("kiosk.title")} reason={t("caps.needLabwc")} />
+        </>
+      );
+    return dialogs;
+  }
   const valid = /^(https?|file):\/\/\S+$/.test(url.trim());
 
   const apply = async (on: boolean) => {

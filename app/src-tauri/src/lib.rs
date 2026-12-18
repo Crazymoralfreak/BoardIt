@@ -7,6 +7,7 @@ mod build;
 mod conn;
 mod desktop;
 mod error;
+mod esp;
 mod gpio;
 mod gpio_api;
 mod integrations;
@@ -19,6 +20,7 @@ mod shell;
 mod smoke;
 mod support;
 mod sync;
+mod system;
 mod update;
 
 use std::path::PathBuf;
@@ -99,8 +101,10 @@ async fn discovery_start(state: State<'_, AppState>, on_event: Channel<DiscEvent
         return Ok(());
     }
     let hostnames = discovery_hostnames(&state.store.lock().expect("store"));
+    let boards_only = !boardit_core::settings::Settings::load(&state.data_dir).discover_all_hosts;
     let (disc, mut rx) = Discovery::start(Config {
         hostnames,
+        boards_only,
         ..Config::default()
     });
     *slot = Some(disc);
@@ -482,6 +486,145 @@ fn serial_close(id: u64) {
     serial::close(serial_ports_state(), id);
 }
 
+// ---------- ESP ----------
+
+#[tauri::command]
+fn esp_ports() -> Vec<boardit_esp::ports::EspPort> {
+    esp::list_ports()
+}
+#[tauri::command]
+async fn esp_net(wait_ms: u64) -> UiResult<Vec<boardit_esp::net::NetDevice>> {
+    esp::browse(wait_ms).await
+}
+#[tauri::command]
+fn esp_open(port: String, baud: u32, on_event: Channel<serial::SerialEvent>) -> UiResult<()> {
+    esp::open(&port, baud, on_event)
+}
+#[tauri::command]
+fn esp_send(port: String, data: String) -> UiResult<()> {
+    esp::send(&port, &data)
+}
+#[tauri::command]
+fn esp_reset(port: String) -> UiResult<()> {
+    esp::reset(&port)
+}
+#[tauri::command]
+fn esp_close(port: String) {
+    esp::close(&port)
+}
+#[tauri::command]
+async fn esp_exec(port: String, code: String) -> UiResult<String> {
+    esp::exec(port, code).await
+}
+#[tauri::command]
+async fn esp_identify(port: String) -> UiResult<esp::Identity> {
+    esp::identify(port).await
+}
+#[tauri::command]
+async fn esp_fs_list(port: String, path: String) -> UiResult<Vec<boardit_esp::repl::Entry>> {
+    esp::fs_list(port, path).await
+}
+#[tauri::command]
+async fn esp_fs_read(port: String, path: String) -> UiResult<String> {
+    esp::fs_read(port, path).await
+}
+#[tauri::command]
+async fn esp_fs_write(port: String, path: String, text: String) -> UiResult<()> {
+    esp::fs_write(port, path, text).await
+}
+#[tauri::command]
+async fn esp_fs_upload(port: String, src: String, path: String) -> UiResult<()> {
+    esp::fs_upload(port, src, path).await
+}
+#[tauri::command]
+async fn esp_fs_download(port: String, path: String, dest: String) -> UiResult<()> {
+    esp::fs_download(port, path, dest).await
+}
+#[tauri::command]
+async fn esp_fs_remove(port: String, path: String, dir: bool) -> UiResult<()> {
+    esp::fs_remove(port, path, dir).await
+}
+#[tauri::command]
+async fn esp_fs_mkdir(port: String, path: String) -> UiResult<()> {
+    esp::fs_mkdir(port, path).await
+}
+#[tauri::command]
+fn esp_pins(chip: boardit_core::board::EspChip) -> Vec<boardit_esp::pins::EspPin> {
+    esp::pin_table(chip)
+}
+#[tauri::command]
+async fn esp_gpio_read(
+    port: String,
+    chip: boardit_core::board::EspChip,
+) -> UiResult<Vec<(u8, u8)>> {
+    esp::gpio_read(port, chip).await
+}
+#[tauri::command]
+async fn esp_gpio_write(
+    port: String,
+    chip: boardit_core::board::EspChip,
+    gpio: u8,
+    level: bool,
+) -> UiResult<()> {
+    esp::gpio_write(port, chip, gpio, level).await
+}
+#[tauri::command]
+async fn esp_gpio_release(port: String, gpio: u8) -> UiResult<()> {
+    esp::gpio_release(port, gpio).await
+}
+#[tauri::command]
+async fn esp_chip(port: String) -> UiResult<boardit_esp::flash::ChipInfo> {
+    esp::chip(port).await
+}
+#[tauri::command]
+fn esp_image(path: String) -> UiResult<esp::ImageInfo> {
+    esp::image_info(&path)
+}
+#[tauri::command]
+async fn esp_flash(
+    port: String,
+    path: String,
+    addr: u32,
+    on_event: Channel<boardit_esp::flash::Progress>,
+) -> UiResult<String> {
+    esp::write_flash(port, path, addr, on_event).await
+}
+#[tauri::command]
+async fn esp_erase(port: String) -> UiResult<()> {
+    esp::erase(port).await
+}
+#[tauri::command]
+async fn esp_backup(port: String, dest: String) -> UiResult<u32> {
+    esp::backup(port, dest).await
+}
+#[tauri::command]
+fn esp_crashes(log: String) -> Vec<boardit_esp::panic::Crash> {
+    esp::crashes(&log)
+}
+#[tauri::command]
+async fn esp_ota(
+    ip: String,
+    port: u16,
+    password: Option<String>,
+    path: String,
+    on_event: Channel<esp::OtaProgress>,
+) -> UiResult<()> {
+    esp::ota_upload(ip, port, password, path, on_event).await
+}
+#[tauri::command]
+fn esp_project(dir: String) -> esp::Project {
+    esp::project(&dir)
+}
+#[tauri::command]
+async fn esp_build(
+    dir: String,
+    fqbn: Option<String>,
+    upload_port: Option<String>,
+    on_event: Channel<esp::BuildEvent>,
+) -> UiResult<()> {
+    esp::run_build(dir, fqbn, upload_port, on_event).await
+}
+
 #[tauri::command]
 fn integrations_secret_has(name: String) -> bool {
     integrations::secret(&name).is_some()
@@ -766,8 +909,40 @@ fn gpio_vcd(capture: serde_json::Value) -> String {
 }
 
 #[tauri::command]
-fn gpio_header() -> Vec<boardit_gpio::header::HeaderPin> {
-    boardit_gpio::header::pins()
+fn gpio_header(
+    layout: Option<boardit_core::board::GpioLayout>,
+) -> Vec<boardit_gpio::header::HeaderPin> {
+    layout.map_or_else(boardit_gpio::header::pins, boardit_gpio::header::pins_for)
+}
+
+/// Pin map of a Pi-compatible board: which gpiochip line is on which header pin.
+#[tauri::command]
+fn gpio_map_get(state: State<'_, AppState>, profile_id: String) -> boardit_gpio::header::PinMap {
+    serde_json::from_value(boardit_core::docs::load(
+        &state.data_dir,
+        &gpio::map_doc(&profile_id),
+    ))
+    .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn gpio_map_set(
+    state: State<'_, AppState>,
+    id: u64,
+    map: boardit_gpio::header::PinMap,
+) -> UiResult<()> {
+    map.validate()
+        .map_err(|e| error::UiError::new("gpio_map_bad", e))?;
+    let conn = state.conns.get(id).await?;
+    boardit_core::docs::save(
+        &state.data_dir,
+        &gpio::map_doc(&conn.profile_id),
+        &serde_json::to_value(&map).unwrap_or_default(),
+    )
+    .map_err(|e| error::UiError::new("docs", e))?;
+    // The helper reads the map when it starts: start it again with the new one.
+    gpio::stop(&conn).await;
+    Ok(())
 }
 
 #[tauri::command]
@@ -1111,7 +1286,11 @@ pub fn run() {
         tracing::error!("profiles: {e}; starting empty");
         ProfileStore::empty(&data_dir)
     });
-    let imported = boardit_ssh::profiles::import_ssh_config(&mut store);
+    let imported = if boardit_core::paths::data_dir_override().is_some() {
+        0
+    } else {
+        boardit_ssh::profiles::import_ssh_config(&mut store)
+    };
     if imported > 0 {
         tracing::info!(imported, "imported hosts from ~/.ssh/config");
         if let Err(e) = store.save() {
@@ -1258,6 +1437,53 @@ pub fn run() {
             serial_open,
             serial_write,
             serial_close,
+            system::system_list,
+            system::system_parts,
+            system::system_new,
+            system::system_load,
+            system::system_modified,
+            system::system_save,
+            system::system_delete,
+            system::system_import,
+            system::system_check,
+            system::system_code,
+            system::system_bom,
+            system::system_versions,
+            system::system_compare,
+            system::system_i2c_parts,
+            system::system_sim_start,
+            system::system_sim_step,
+            system::system_sim_input,
+            system::system_sim_vcd,
+            system::system_sim_stop,
+            esp_ports,
+            esp_net,
+            esp_open,
+            esp_send,
+            esp_reset,
+            esp_close,
+            esp_exec,
+            esp_identify,
+            esp_fs_list,
+            esp_fs_read,
+            esp_fs_write,
+            esp_fs_upload,
+            esp_fs_download,
+            esp_fs_remove,
+            esp_fs_mkdir,
+            esp_pins,
+            esp_gpio_read,
+            esp_gpio_write,
+            esp_gpio_release,
+            esp_chip,
+            esp_image,
+            esp_flash,
+            esp_erase,
+            esp_backup,
+            esp_crashes,
+            esp_ota,
+            esp_project,
+            esp_build,
             board_exec,
             vgpio_press,
             vgpio_outputs,
@@ -1267,6 +1493,8 @@ pub fn run() {
             gpio_vcd,
             save_text,
             gpio_header,
+            gpio_map_get,
+            gpio_map_set,
             gpio_i2c_names,
             gpio_wiring,
             diag_run,

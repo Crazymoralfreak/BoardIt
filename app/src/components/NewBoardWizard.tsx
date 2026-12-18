@@ -16,10 +16,13 @@ import { useT, type TKey } from "../i18n";
 type Mode = "flash" | "existing";
 type Step = "source" | "settings" | "work" | "wait" | "done";
 
+/** Image catalog tags: the Pi 500 and CM5 take Pi 5 images, the 400 and CM4 take Pi 4 ones. */
 const BOARDS = [
-  { id: "pi5-64bit", label: "Raspberry Pi 5" },
-  { id: "pi4-64bit", label: "Raspberry Pi 4 / 400" },
+  { id: "pi5-64bit", label: "Raspberry Pi 5 / 500 / CM5" },
+  { id: "pi4-64bit", label: "Raspberry Pi 4 / 400 / CM4" },
   { id: "pi3-64bit", label: "Raspberry Pi 3 / Zero 2 W" },
+  { id: "pi4-32bit", label: "Raspberry Pi 4 / 400 (32-bit)" },
+  { id: "pi3-32bit", label: "Raspberry Pi 3 / Zero 2 W (32-bit)" },
 ];
 
 const PHASE = {
@@ -268,6 +271,7 @@ export function NewBoardWizard({
                     ))}
                   </select>
                 </label>
+                <p className="muted small">{t("wizard.cmHint")}</p>
                 <label>
                   {t("wizard.image")}
                   <select

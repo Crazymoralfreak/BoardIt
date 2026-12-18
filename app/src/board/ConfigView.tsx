@@ -1,3 +1,4 @@
+import { NotHere } from "../ui/NotHere";
 import { useCallback, useEffect, useState } from "react";
 import { errorOf } from "../api";
 import { useT, type TKey } from "../i18n";
@@ -120,6 +121,7 @@ function Spark({
 
 export function ConfigView({ session, active }: ViewProps) {
   const { t } = useT();
+  const caps = session.board?.capabilities ?? null;
   const { run, stream, dialogs } = useBoardActions(session);
   const [ifaces, setIfaces] = useState<Ifaces | null>(null);
   const [cfg, setCfg] = useState<ConfigTxt | null>(null);
@@ -266,93 +268,109 @@ export function ConfigView({ session, active }: ViewProps) {
       {error && <div className="banner error">{error}</div>}
       {notice && <div className="banner warn">{notice}</div>}
 
-      <section className="sys-card">
-        <h3>{t("cfg.interfaces")}</h3>
-        {!ifaces ? (
-          <p className="muted">{t("common.loading")}</p>
-        ) : (
-          <div className="cfg-ifaces">
-            {IFACES.map(({ key, id }) => (
-              <label key={id} className="check">
-                <input
-                  type="checkbox"
-                  checked={ifaces[key] === true}
-                  disabled={
-                    ifaces[key] === null || busy != null || (id === "ssh" && ifaces.ssh === true)
-                  }
-                  onChange={(e) => void toggle(id, e.target.checked)}
-                />
-                {t(`cfg.iface.${id}` as TKey)}
-              </label>
-            ))}
-          </div>
-        )}
-        <p className="muted small">{t("cfg.sshLocked")}</p>
-      </section>
-
-      <section className="sys-card">
-        <h3>{t("cfg.boot")}</h3>
-        {ifaces && (
-          <>
-            <p>
-              {t("cfg.eeprom", { date: ifaces.eepromCurrent || "?" })}{" "}
-              {ifaces.eepromUpdate && <span className="badge warn">{t("cfg.eepromUpdate")}</span>}
-            </p>
-            <p className="muted small">{t("cfg.bootOrder", { order: ifaces.bootOrder || "?" })}</p>
-            <div className="row">
-              {(["B1", "B2", "B3"] as const).map((o) => (
-                <button
-                  key={o}
-                  disabled={busy != null}
-                  onClick={() =>
-                    void act("boot", async () => {
-                      const r = await run(
-                        "eeprom.boot_order",
-                        { order: o },
-                        { title: t("cfg.bootTitle"), text: t(`cfg.bootOrder${o}` as TKey) },
-                      );
-                      if (r) {
-                        setNotice(t("cfg.rebootNeeded"));
-                        await run<Ifaces>("config.interfaces").then((v) => v && setIfaces(v));
-                      }
-                    })
-                  }
-                >
-                  {t(`cfg.bootOrder${o}` as TKey)}
-                </button>
+      {caps && !caps.raspiConfig ? (
+        <NotHere title={t("cfg.interfaces")} reason={t("caps.needRaspiConfig")} />
+      ) : (
+        <section className="sys-card">
+          <h3>{t("cfg.interfaces")}</h3>
+          {!ifaces ? (
+            <p className="muted">{t("common.loading")}</p>
+          ) : (
+            <div className="cfg-ifaces">
+              {IFACES.map(({ key, id }) => (
+                <label key={id} className="check">
+                  <input
+                    type="checkbox"
+                    checked={ifaces[key] === true}
+                    disabled={
+                      ifaces[key] === null || busy != null || (id === "ssh" && ifaces.ssh === true)
+                    }
+                    onChange={(e) => void toggle(id, e.target.checked)}
+                  />
+                  {t(`cfg.iface.${id}` as TKey)}
+                </label>
               ))}
-              {ifaces.eepromUpdate && (
-                <button
-                  disabled={busy != null}
-                  onClick={() =>
-                    void act("eeprom", async () => {
-                      let out = "";
-                      await stream(
-                        "eeprom.update",
-                        {},
-                        (m) => {
-                          if (m.type === "text") out += m.data + "\n";
-                          if (m.type === "end")
-                            setNotice(out.trim().split("\n").slice(-3).join(" "));
-                        },
-                        { title: t("cfg.eepromTitle"), text: t("cfg.eepromText") },
-                      );
-                    })
-                  }
-                >
-                  {t("cfg.eepromInstall")}
-                </button>
-              )}
             </div>
-          </>
-        )}
-      </section>
+          )}
+          <p className="muted small">{t("cfg.sshLocked")}</p>
+        </section>
+      )}
+
+      {caps && !caps.rpiEeprom ? (
+        <NotHere title={t("cfg.boot")} reason={t("caps.noEeprom")} />
+      ) : (
+        <section className="sys-card">
+          <h3>{t("cfg.boot")}</h3>
+          {ifaces && (
+            <>
+              <p>
+                {t("cfg.eeprom", { date: ifaces.eepromCurrent || "?" })}{" "}
+                {ifaces.eepromUpdate && <span className="badge warn">{t("cfg.eepromUpdate")}</span>}
+              </p>
+              <p className="muted small">
+                {t("cfg.bootOrder", { order: ifaces.bootOrder || "?" })}
+              </p>
+              <div className="row">
+                {(["B1", "B2", "B3"] as const).map((o) => (
+                  <button
+                    key={o}
+                    disabled={busy != null}
+                    onClick={() =>
+                      void act("boot", async () => {
+                        const r = await run(
+                          "eeprom.boot_order",
+                          { order: o },
+                          { title: t("cfg.bootTitle"), text: t(`cfg.bootOrder${o}` as TKey) },
+                        );
+                        if (r) {
+                          setNotice(t("cfg.rebootNeeded"));
+                          await run<Ifaces>("config.interfaces").then((v) => v && setIfaces(v));
+                        }
+                      })
+                    }
+                  >
+                    {t(`cfg.bootOrder${o}` as TKey)}
+                  </button>
+                ))}
+                {ifaces.eepromUpdate && (
+                  <button
+                    disabled={busy != null}
+                    onClick={() =>
+                      void act("eeprom", async () => {
+                        let out = "";
+                        await stream(
+                          "eeprom.update",
+                          {},
+                          (m) => {
+                            if (m.type === "text") out += m.data + "\n";
+                            if (m.type === "end")
+                              setNotice(out.trim().split("\n").slice(-3).join(" "));
+                          },
+                          { title: t("cfg.eepromTitle"), text: t("cfg.eepromText") },
+                        );
+                      })
+                    }
+                  >
+                    {t("cfg.eepromInstall")}
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </section>
+      )}
 
       <section className="sys-card">
         <h3>{t("cfg.configTxt", { path: cfg?.path ?? "config.txt" })}</h3>
         <p className="muted small">{t("cfg.configHint")}</p>
         <div className="row">
-          <button onClick={fanCurve}>{t("cfg.fanCurve")}</button>
+          <button
+            onClick={fanCurve}
+            disabled={!!caps && !caps.pi5Fan}
+            title={caps && !caps.pi5Fan ? t("caps.onlyPi5Fan") : undefined}
+          >
+            {t("cfg.fanCurve")}
+          </button>
           <label className="check">
             <input
               type="checkbox"
@@ -538,7 +556,13 @@ export function ConfigView({ session, active }: ViewProps) {
             </span>
           </p>
         ) : (
-          <p className="muted">{power ? t("cfg.noPmic") : t("common.loading")}</p>
+          <p className="muted">
+            {caps && !caps.pmicPower
+              ? t("caps.onlyPi5Power")
+              : power
+                ? t("cfg.noPmic")
+                : t("common.loading")}
+          </p>
         )}
         {power && power.rails.length > 0 && (
           <details>

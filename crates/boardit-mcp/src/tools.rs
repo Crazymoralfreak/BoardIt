@@ -52,7 +52,7 @@ pub fn definitions() -> Vec<Tool> {
     vec![
         Tool {
             name: "list_boards",
-            description: "List the Raspberry Pi boards the user saved in BoardIt and allowed for agents.",
+            description: "List the boards the user saved in BoardIt and allowed for agents: Raspberry Pi, Jetson, other single-board computers and Linux machines, with the model and the features each one has when it is known.",
             need: Need::Read,
             params: json!({"type": "object", "properties": {}}),
         },
@@ -226,6 +226,154 @@ Never connect motors or relay coils directly; at most 16 mA per pin. The user co
                 json!({"bus": {"type": "integer", "minimum": 0, "maximum": 30}}),
                 &[],
             ),
+        },
+        Tool {
+            name: "esp_list",
+            description: "ESP microcontrollers: serial ports of this computer that are an ESP or its USB adapter (CP210x, CH340, FTDI), and ESPHome, Arduino OTA and Tasmota devices on the network.",
+            need: Need::Read,
+            params: json!({"type": "object", "properties": {}}),
+        },
+        Tool {
+            name: "esp_info",
+            description: "Chip, revision, flash size and MAC of the ESP on a serial port. Resets it into its bootloader and back (the program restarts), so the user confirms in BoardIt.",
+            need: Need::Read,
+            params: schema(json!({"port": {"type": "string"}}), &["port"]),
+        },
+        Tool {
+            name: "esp_monitor_tail",
+            description: "What the ESP on a serial port prints for a few seconds (its serial log), with crashes (Guru Meditation, backtrace addresses) picked out. Fails while the port is open in BoardIt.",
+            need: Need::Read,
+            params: schema(
+                json!({
+                    "port": {"type": "string"},
+                    "seconds": {"type": "integer", "minimum": 1, "maximum": 30},
+                    "baud": {"type": "integer", "minimum": 300, "maximum": 2000000}
+                }),
+                &["port"],
+            ),
+        },
+        Tool {
+            name: "esp_files",
+            description: "Files on an ESP running MicroPython (path default /). Stops the running program (Ctrl-C) to reach the REPL, so the user confirms in BoardIt.",
+            need: Need::Read,
+            params: schema(
+                json!({"port": {"type": "string"}, "path": {"type": "string"}}),
+                &["port"],
+            ),
+        },
+        Tool {
+            name: "esp_repl_exec",
+            description: "Run MicroPython code on an ESP through its raw REPL and return what it printed. Needs the user's permission for commands and a confirmation in BoardIt. Never drive the ESP's flash pins (ESP32 GPIO 6-11).",
+            need: Need::Command,
+            params: schema(
+                json!({"port": {"type": "string"}, "code": {"type": "string"}}),
+                &["port", "code"],
+            ),
+        },
+        Tool {
+            name: "esp_flash",
+            description: "Write a firmware file from this computer to an ESP's flash at an address (0x0 or 0x1000 for a merged image with the bootloader, 0x10000 for an application alone). The image must be built for the connected chip. Needs the user's permission for commands and a confirmation in BoardIt.",
+            need: Need::Command,
+            params: schema(
+                json!({
+                    "port": {"type": "string"},
+                    "file": {"type": "string", "description": "Path of the .bin on this computer"},
+                    "address": {"type": "string", "description": "Flash address, e.g. 0x10000"}
+                }),
+                &["port", "file", "address"],
+            ),
+        },
+        Tool {
+            name: "system_list",
+            description: "Systems built on BoardIt's System canvas (a product made of boards, microcontrollers, parts and links), the ready templates, and the parts library (ids, pins, I2C addresses). Start here before building or changing a system.",
+            need: Need::Read,
+            params: schema(json!({"parts": {"type": "boolean", "description": "Include every part with its pins"}}), &[]),
+        },
+        Tool {
+            name: "system_get",
+            description: "One system: its nodes, wires (node.pin to node.pin), links (USB, Wi-Fi, Bluetooth, MQTT, Ethernet, UART), rules, and the result of its checks.",
+            need: Need::Read,
+            params: schema(json!({"file": {"type": "string"}}), &["file"]),
+        },
+        Tool {
+            name: "system_new",
+            description: "Create a system on the canvas, empty or from a template (weather-station, smart-relay, watering, alarm). Returns its file name. Systems live in BoardIt's own folder; nothing reaches a board.",
+            need: Need::Read,
+            params: schema(json!({"name": {"type": "string"}, "template": {"type": "string"}}), &["name"]),
+        },
+        Tool {
+            name: "system_add_node",
+            description: "Add a board, microcontroller, part or service to a system (part id from system_list). Returns the node id (n1, n2…).",
+            need: Need::Read,
+            params: schema(
+                json!({
+                    "file": {"type": "string"},
+                    "part": {"type": "string"},
+                    "label": {"type": "string"},
+                    "x": {"type": "number"}, "y": {"type": "number"},
+                    "props": {"type": "object", "description": "e.g. {\"address\": 119} for an I2C address, {\"activeLow\": true} for a relay"}
+                }),
+                &["file", "part"],
+            ),
+        },
+        Tool {
+            name: "system_connect",
+            description: "Wire two pins (a and b as node.pin, e.g. n2.SIG and n1.GPIO17), or link two nodes with `kind` usb, wifi, bluetooth, mqtt, ethernet or uart (a and b are node ids). Run system_check afterwards: it catches 5 V on 3.3 V pins, shorts, missing grounds, I2C conflicts and current limits.",
+            need: Need::Read,
+            params: schema(
+                json!({
+                    "file": {"type": "string"},
+                    "a": {"type": "string"}, "b": {"type": "string"},
+                    "kind": {"type": "string", "enum": ["wire", "usb", "wifi", "bluetooth", "mqtt", "ethernet", "uart"]}
+                }),
+                &["file", "a", "b"],
+            ),
+        },
+        Tool {
+            name: "system_add_rule",
+            description: "Add a behaviour rule to a controller node: when (kind start | pin {pin, edge rising/falling/change} | every {ms} | mqtt {topic, payload} | sensor {sensor, quantity, above, below} | message {payload}) then a list of actions (set {pin, level, afterMs} | toggle {pin} | publish {topic, payload} | send {to, payload} | value {target, value} | log {text}). The emulator runs these rules and the code generator turns them into programs.",
+            need: Need::Read,
+            params: schema(
+                json!({
+                    "file": {"type": "string"},
+                    "node": {"type": "string"},
+                    "name": {"type": "string"},
+                    "when": {"type": "object"},
+                    "then": {"type": "array", "items": {"type": "object"}}
+                }),
+                &["file", "node", "when", "then"],
+            ),
+        },
+        Tool {
+            name: "system_remove",
+            description: "Remove a node (with its wires, links and rules), a wire, a link or a rule from a system by its id.",
+            need: Need::Read,
+            params: schema(json!({"file": {"type": "string"}, "id": {"type": "string"}}), &["file", "id"]),
+        },
+        Tool {
+            name: "system_check",
+            description: "Check a system's wiring and power: voltages on pins, shorts, outputs fighting, grounds, I2C pins and addresses, pin and supply currents, battery time, ESP flash and strapping pins, rules. Errors mean real hardware would be damaged or not work.",
+            need: Need::Read,
+            params: schema(json!({"file": {"type": "string"}}), &["file"]),
+        },
+        Tool {
+            name: "system_simulate",
+            description: "Run a system in the emulator: levels travel along wires, rules fire, MQTT and messages go over links. `events` are inputs at times: {atMs, node, input: press|release|motion|<sensor quantity>, value}. Returns the timeline and the final state of every part (LED on, relay closed, pump running…).",
+            need: Need::Read,
+            params: schema(
+                json!({
+                    "file": {"type": "string"},
+                    "events": {"type": "array", "items": {"type": "object"}},
+                    "durationMs": {"type": "integer", "minimum": 0, "maximum": 600000}
+                }),
+                &["file"],
+            ),
+        },
+        Tool {
+            name: "system_code",
+            description: "The program for each controller of a system (or one `node`), from its wiring and rules: Python/gpiozero for a Raspberry Pi, MicroPython for an ESP or a Pico, an Arduino sketch. Nothing is uploaded.",
+            need: Need::Read,
+            params: schema(json!({"file": {"type": "string"}, "node": {"type": "string"}}), &["file"]),
         },
     ]
     .into_iter()
@@ -472,6 +620,13 @@ Ask the user to open BoardIt, then try again."
                 String::new(),
             );
         }
+        if name.starts_with("system_") {
+            return (self.system(name, args), s(args, "file").unwrap_or_default());
+        }
+        if name.starts_with("esp_") {
+            let port = s(args, "port").unwrap_or_default();
+            return (self.esp(name, args, client).await, port);
+        }
         let board = match self.board(&agents, args) {
             Ok(b) => b,
             Err(e) => return (Err(e), s(args, "board").unwrap_or_default()),
@@ -493,6 +648,12 @@ Ask the user to open BoardIt, then try again."
                     "host": p.host,
                     "user": p.user,
                     "lastAddress": p.last_address,
+                    // What the board was on its last connection; null until BoardIt saw it.
+                    "board": p.board.as_ref().map(|b| json!({
+                        "model": b.label,
+                        "family": b.family,
+                        "capabilities": b.capabilities,
+                    })),
                 })
             })
             .collect();
@@ -518,6 +679,238 @@ Ask the user to open BoardIt, then try again."
                 .map(|x| json!({"name": x["name"], "command": x["command"]}))
                 .collect(),
             _ => Vec::new(),
+        }
+    }
+
+    /// System canvas tools: they work on files in BoardIt's own folder, never on a board.
+    fn system(&self, name: &str, args: &Value) -> ToolResult {
+        use boardit_system::{check, codegen, edit, model::LinkKind, sim, store, templates};
+        let dir = &self.data_dir;
+        let (lib, _) = edit::library(dir);
+        if name == "system_list" {
+            let parts: Vec<Value> = lib
+                .iter()
+                .map(|p| {
+                    if args.get("parts").and_then(Value::as_bool).unwrap_or(false) {
+                        serde_json::to_value(p).unwrap_or_default()
+                    } else {
+                        json!({"id": p.id, "name": p.name, "category": p.category, "i2c": p.i2c})
+                    }
+                })
+                .collect();
+            return json_out(&json!({
+                "systems": store::list(dir),
+                "templates": templates::list(),
+                "parts": parts,
+            }));
+        }
+        if name == "system_new" {
+            let title = s(args, "name").ok_or("`name` is required")?;
+            let mut sys = match s(args, "template") {
+                Some(t) => templates::get(&t).ok_or(format!("no template \"{t}\""))?,
+                None => boardit_system::System::new(&title),
+            };
+            sys.name = title.clone();
+            let file = store::new_file(dir, &title);
+            store::save(dir, &file, &sys)?;
+            return json_out(&json!({"file": file}));
+        }
+        let file = s(args, "file").ok_or("`file` is required: see system_list")?;
+        let mut sys = store::load(dir, &file)?;
+        let changed = |sys: &boardit_system::System, out: Value| -> ToolResult {
+            store::save(dir, &file, sys)?;
+            json_out(&out)
+        };
+        match name {
+            "system_get" => json_out(&json!({"system": sys, "checks": check::run(&sys, &lib)})),
+            "system_check" => {
+                let found = check::run(&sys, &lib);
+                let errors = found
+                    .iter()
+                    .filter(|f| f.level == check::Level::Error)
+                    .count();
+                json_out(&json!({"errors": errors, "findings": found}))
+            }
+            "system_add_node" => {
+                let part = s(args, "part").ok_or("`part` is required")?;
+                let at = args
+                    .get("x")
+                    .and_then(Value::as_f64)
+                    .zip(args.get("y").and_then(Value::as_f64));
+                let id = edit::add_node(
+                    &mut sys,
+                    &lib,
+                    &part,
+                    s(args, "label").as_deref(),
+                    at,
+                    args.get("props"),
+                )?;
+                changed(&sys, json!({"node": id}))
+            }
+            "system_connect" => {
+                let (a, b) = (
+                    s(args, "a").ok_or("`a` is required")?,
+                    s(args, "b").ok_or("`b` is required")?,
+                );
+                let kind = s(args, "kind").unwrap_or_else(|| "wire".into());
+                let id = if kind == "wire" {
+                    edit::wire(&mut sys, &lib, &a, &b)?
+                } else {
+                    let k: LinkKind = serde_json::from_value(json!(kind))
+                        .map_err(|_| format!("unknown link kind {kind}"))?;
+                    edit::link(&mut sys, k, &a, &b, "")?
+                };
+                changed(&sys, json!({"id": id}))
+            }
+            "system_add_rule" => {
+                let id = edit::rule(&mut sys, args)?;
+                changed(&sys, json!({"rule": id}))
+            }
+            "system_remove" => {
+                let id = s(args, "id").ok_or("`id` is required")?;
+                let before = (
+                    sys.nodes.len(),
+                    sys.wires.len(),
+                    sys.links.len(),
+                    sys.rules.len(),
+                );
+                sys.remove_node(&id);
+                sys.wires.retain(|w| w.id != id);
+                sys.links.retain(|l| l.id != id);
+                sys.rules.retain(|r| r.id != id);
+                if before
+                    == (
+                        sys.nodes.len(),
+                        sys.wires.len(),
+                        sys.links.len(),
+                        sys.rules.len(),
+                    )
+                {
+                    return Err(format!("nothing with id \"{id}\" in this system"));
+                }
+                changed(&sys, json!({"removed": id}))
+            }
+            "system_simulate" => {
+                let events: Vec<sim::ScriptEvent> = match args.get("events") {
+                    Some(v) => {
+                        serde_json::from_value(v.clone()).map_err(|e| format!("bad events: {e}"))?
+                    }
+                    None => Vec::new(),
+                };
+                let ms = n(args, "durationMs").unwrap_or(5000).min(600_000);
+                let (timeline, state) = sim::run_script(sys, lib, &events, ms);
+                json_out(&json!({"timeline": timeline, "state": state}))
+            }
+            "system_code" => {
+                let progs = match s(args, "node") {
+                    Some(node) => vec![codegen::generate(&sys, &lib, &node)?],
+                    None => codegen::generate_all(&sys, &lib),
+                };
+                json_out(&json!({"programs": progs}))
+            }
+            _ => Err(format!("unknown tool {name}")),
+        }
+    }
+
+    /// ESP tools: they open the serial port themselves (a port BoardIt holds is busy).
+    async fn esp(&self, name: &str, args: &Value, client: &str) -> ToolResult {
+        use std::time::Duration;
+        let blocking = |f: Box<dyn FnOnce() -> ToolResult + Send>| async move {
+            tokio::task::spawn_blocking(f)
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()))
+        };
+        if name == "esp_list" {
+            return blocking(Box::new(|| {
+                let net = boardit_esp::net::browse(Duration::from_secs(2)).unwrap_or_default();
+                json_out(&json!({"ports": boardit_esp::ports::list(), "network": net}))
+            }))
+            .await;
+        }
+        let port = s(args, "port").ok_or("`port` is required: see esp_list.")?;
+        match name {
+            "esp_info" => {
+                self.confirm(
+                    client,
+                    name,
+                    &port,
+                    format!("Reset the ESP on {port} into its bootloader to read the chip. Its program restarts."),
+                )
+                .await?;
+                blocking(Box::new(move || {
+                    let i = boardit_esp::flash::info(&port).map_err(|e| e.to_string())?;
+                    json_out(&serde_json::to_value(i).unwrap_or_default())
+                }))
+                .await
+            }
+            "esp_monitor_tail" => {
+                let secs = args
+                    .get("seconds")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(5)
+                    .clamp(1, 30);
+                let baud = args.get("baud").and_then(Value::as_u64).unwrap_or(115_200) as u32;
+                blocking(Box::new(move || {
+                    let log = boardit_esp::ports::read_for(&port, baud, Duration::from_secs(secs))
+                        .map_err(|e| format!("{port}: {e} (is it open in BoardIt?)"))?;
+                    let crashes = boardit_esp::panic::find(&log);
+                    json_out(&json!({"log": log, "crashes": crashes}))
+                }))
+                .await
+            }
+            "esp_files" => {
+                let path = s(args, "path").unwrap_or_else(|| "/".into());
+                self.confirm(
+                    client,
+                    name,
+                    &port,
+                    format!("List {path} on the ESP on {port}. This stops its running MicroPython program."),
+                )
+                .await?;
+                blocking(Box::new(move || {
+                    let out = esp_repl(&port, &boardit_esp::repl::list_code(&path))?;
+                    json_out(&json!({"path": path, "entries": boardit_esp::repl::parse_list(&out)}))
+                }))
+                .await
+            }
+            "esp_repl_exec" => {
+                let code = s(args, "code").ok_or("`code` is required.")?;
+                self.confirm(
+                    client,
+                    name,
+                    &port,
+                    format!("Run this MicroPython code on the ESP on {port}:\n{code}"),
+                )
+                .await?;
+                blocking(Box::new(move || text(esp_repl(&port, &code)?))).await
+            }
+            "esp_flash" => {
+                let file = s(args, "file").ok_or("`file` is required.")?;
+                let addr_text = s(args, "address").ok_or("`address` is required.")?;
+                let addr = u32::from_str_radix(addr_text.trim_start_matches("0x"), 16)
+                    .map_err(|_| format!("Bad address {addr_text}: use hex like 0x10000."))?;
+                let data = std::fs::read(&file).map_err(|e| format!("{file}: {e}"))?;
+                if boardit_esp::image::chip_of(&data).is_none() {
+                    return Err(format!("{file} is not an ESP firmware image."));
+                }
+                self.confirm(
+                    client,
+                    name,
+                    &port,
+                    format!("Write {file} ({} bytes) to the ESP on {port} at 0x{addr:x}. What was there is overwritten.", data.len()),
+                )
+                .await?;
+                blocking(Box::new(move || {
+                    let i = boardit_esp::flash::write(&port, addr, &data, &mut |_| {})
+                        .map_err(|e| e.to_string())?;
+                    text(format!(
+                        "Written to the {} on {port}; it restarted.",
+                        i.name
+                    ))
+                }))
+                .await
+            }
+            _ => Err(format!("Unknown tool {name}.")),
         }
     }
 
@@ -995,6 +1388,18 @@ pub fn need_of(name: &str) -> Option<Need> {
         .map(|t| t.need)
 }
 
+/// Run MicroPython code on the ESP on `port` and leave its REPL friendly again.
+fn esp_repl(port: &str, code: &str) -> Result<String, String> {
+    let p = boardit_esp::ports::open_quiet(port, 115_200)
+        .map_err(|e| format!("{port}: {e} (is it open in BoardIt?)"))?;
+    let mut r = boardit_esp::repl::Repl::new(p);
+    let out = r
+        .exec(code, std::time::Duration::from_secs(20))
+        .map_err(|e| e.to_string());
+    let _ = r.exit();
+    Ok(out?.stdout)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1003,11 +1408,78 @@ mod tests {
     fn every_tool_names_its_board() {
         for t in definitions() {
             assert!(t.params.get("type").is_some(), "{}", t.name);
-            if !["list_boards", "plugin_list", "project_list"].contains(&t.name) {
+            let local = t.name.starts_with("esp_") || t.name.starts_with("system_");
+            if !local && !["list_boards", "plugin_list", "project_list"].contains(&t.name) {
                 let req = t.params["required"].as_array().unwrap();
                 assert!(req.iter().any(|r| r == "board"), "{}", t.name);
             }
         }
+    }
+
+    #[test]
+    fn local_tools_have_their_required_fields() {
+        for t in definitions()
+            .iter()
+            .filter(|t| t.name.starts_with("system_") || t.name.starts_with("esp_"))
+        {
+            for r in t
+                .params
+                .get("required")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                let r = r.as_str().unwrap();
+                assert!(t.params["properties"].get(r).is_some(), "{}: {r}", t.name);
+            }
+        }
+    }
+
+    #[test]
+    fn system_tools_build_and_run_a_system() {
+        let dir = std::env::temp_dir().join(format!("boardit-mcp-sys-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let ctx = Ctx::new(dir.clone());
+        let out = |r: ToolResult| -> Value {
+            match &r.unwrap()[0] {
+                Content::Text(t) => serde_json::from_str(t).unwrap(),
+                Content::Image { .. } => panic!("image"),
+            }
+        };
+        let file = out(ctx.system(
+            "system_new",
+            &json!({"name": "Test", "template": "smart-relay"}),
+        ))["file"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let checks = out(ctx.system("system_check", &json!({"file": file})));
+        assert_eq!(checks["errors"], 0);
+        let led = out(ctx.system("system_add_node", &json!({"file": file, "part": "led"})))["node"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert_eq!(led, "n6");
+        ctx.system(
+            "system_connect",
+            &json!({"file": file, "a": "n1.GPIO22", "b": "n1.5V-2"}),
+        )
+        .unwrap();
+        let checks = out(ctx.system("system_check", &json!({"file": file})));
+        assert!(checks["errors"].as_u64().unwrap() >= 1, "{checks}");
+        let run = out(ctx.system(
+            "system_simulate",
+            &json!({"file": file, "events": [{"atMs": 100, "node": "n3", "input": "press"}], "durationMs": 300}),
+        ));
+        assert_eq!(run["state"]["nodes"]["n5"]["on"], json!(true));
+        let code = out(ctx.system("system_code", &json!({"file": file, "node": "n2"})));
+        assert!(
+            code["programs"][0]["code"]
+                .as_str()
+                .unwrap()
+                .contains("umqtt")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

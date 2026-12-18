@@ -1,6 +1,15 @@
-//! The 40-pin header shared by Raspberry Pi 5, 4, 3, Zero 2 W and 400.
+//! The 40-pin header shared by Raspberry Pi 5, 4, 3, Zero 2 W, 400 and 500, and by the
+//! "Raspberry Pi compatible" headers of other boards.
+//!
+//! On a Pi-compatible board only the supply and ground positions are known for sure:
+//! which SoC line sits on each signal pin differs from board to board and from one
+//! board revision to the next, so BoardIt does not guess it. The user maps the signal
+//! pins to gpiochip lines ([`PinMap`]) and the pins have no named functions.
 
-use serde::Serialize;
+use std::collections::BTreeMap;
+
+use boardit_core::board::GpioLayout;
+use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
@@ -99,6 +108,65 @@ pub fn functions(bcm: u8) -> Vec<&'static str> {
     }
 }
 
+/// The header of a board with this GPIO layout (ESP boards have no 40-pin header: empty).
+pub fn pins_for(layout: GpioLayout) -> Vec<HeaderPin> {
+    match layout {
+        GpioLayout::PiRp1 | GpioLayout::PiBcm => pins(),
+        GpioLayout::PiCompatible => pins()
+            .into_iter()
+            .map(|mut p| {
+                p.functions.clear();
+                p
+            })
+            .collect(),
+        GpioLayout::Esp32 | GpioLayout::Esp32S3 | GpioLayout::Esp32C3 => Vec::new(),
+    }
+}
+
+/// Which gpiochip line each signal pin of a Pi-compatible header is. Pins are named by
+/// the BCM number of the same position on a Raspberry Pi (pin 11 is "17").
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PinMap {
+    /// What the user calls the board or chip, shown in the GPIO view.
+    #[serde(default)]
+    pub label: String,
+    /// Header position (BCM number of the same position on a Pi) → (gpiochip, line).
+    #[serde(default)]
+    pub lines: BTreeMap<u8, (u32, u32)>,
+}
+
+impl PinMap {
+    /// Positions that are signal pins, chips and lines in a sane range, each line once.
+    pub fn validate(&self) -> Result<(), String> {
+        let mut seen = std::collections::BTreeSet::new();
+        for (&pos, &(chip, line)) in &self.lines {
+            if physical_of(pos).is_none() {
+                return Err(format!("{pos} is not a signal pin of the header"));
+            }
+            if chip > 64 || line > 4096 {
+                return Err(format!("gpiochip{chip} line {line} is out of range"));
+            }
+            if !seen.insert((chip, line)) {
+                return Err(format!("gpiochip{chip} line {line} is mapped twice"));
+            }
+        }
+        if self.label.len() > 64 {
+            return Err("the label is too long".into());
+        }
+        Ok(())
+    }
+
+    /// The JSON the board helper reads.
+    pub fn helper_json(&self) -> String {
+        let lines: serde_json::Map<String, serde_json::Value> = self
+            .lines
+            .iter()
+            .map(|(pos, (chip, line))| (pos.to_string(), serde_json::json!([chip, line])))
+            .collect();
+        serde_json::json!({ "label": self.label, "lines": lines }).to_string()
+    }
+}
+
 pub fn pins() -> Vec<HeaderPin> {
     LAYOUT
         .iter()
@@ -161,6 +229,35 @@ mod tests {
             pins.iter().filter(|p| p.kind == PinKind::Power5v).count(),
             2
         );
+    }
+
+    #[test]
+    fn pi_compatible_header_names_no_functions() {
+        let pins = pins_for(GpioLayout::PiCompatible);
+        assert_eq!(pins.len(), 40);
+        assert!(pins.iter().all(|p| p.functions.is_empty()));
+        assert_eq!(pins[0].kind, PinKind::Power3v3);
+        assert_eq!(pins[1].kind, PinKind::Power5v);
+        assert!(pins_for(GpioLayout::Esp32).is_empty());
+        assert_eq!(pins_for(GpioLayout::PiBcm).len(), 40);
+    }
+
+    #[test]
+    fn pin_map_is_checked() {
+        let mut m = PinMap {
+            label: "Orange Pi 5".into(),
+            lines: BTreeMap::from([(17, (1, 33)), (27, (1, 34))]),
+        };
+        assert!(m.validate().is_ok());
+        assert_eq!(
+            m.helper_json(),
+            r#"{"label":"Orange Pi 5","lines":{"17":[1,33],"27":[1,34]}}"#
+        );
+        m.lines.insert(22, (1, 33));
+        assert!(m.validate().unwrap_err().contains("twice"));
+        m.lines.remove(&22);
+        m.lines.insert(40, (0, 1)); // 40 is a physical number, not a signal position
+        assert!(m.validate().is_err());
     }
 
     #[test]

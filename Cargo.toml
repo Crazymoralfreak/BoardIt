@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "app/src-tauri"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/Crazymoralfreak/BoardIt"
@@ -12,6 +12,8 @@ repository = "https://github.com/Crazymoralfreak/BoardIt"
 boardit-core = { path = "crates/boardit-core" }
 boardit-diag = { path = "crates/boardit-diag" }
 boardit-discovery = { path = "crates/boardit-discovery" }
+boardit-esp = { path = "crates/boardit-esp" }
+boardit-system = { path = "crates/boardit-system" }
 boardit-gpio = { path = "crates/boardit-gpio" }
 boardit-mcp = { path = "crates/boardit-mcp" }
 boardit-provision = { path = "crates/boardit-provision" }

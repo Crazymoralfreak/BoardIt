@@ -1,3 +1,4 @@
+import { NotHere } from "../ui/NotHere";
 import { useEffect, useState } from "react";
 import { errorOf } from "../api";
 import { useT } from "../i18n";
@@ -32,7 +33,17 @@ export function RtcCard({ session }: { session: Session }) {
     );
   }, [run]);
 
-  if (!rtc?.present) return dialogs;
+  if (!rtc?.present) {
+    // Known board without it: say why; unknown board or still loading: nothing.
+    if (session.board && (rtc !== null || !session.board.capabilities.rtc))
+      return (
+        <>
+          {dialogs}
+          <NotHere title={t("rtc.title")} reason={t("caps.noRtc")} />
+        </>
+      );
+    return dialogs;
+  }
   const drift = rtc.rtcTime ? Number(rtc.rtcTime) - rtc.systemTime : null;
   const bat = rtc.batteryUv ? rtc.batteryUv / 1e6 : 0;
   const charging = (rtc.chargingUv ?? 0) > 0;

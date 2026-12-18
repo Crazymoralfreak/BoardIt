@@ -1,9 +1,16 @@
-import { useRef, useState, type DragEvent, type PointerEvent as RPointerEvent } from "react";
+import {
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+  type DragEvent,
+  type PointerEvent as RPointerEvent,
+} from "react";
 import { OverflowRow } from "../ui/OverflowRow";
 import type { Profile } from "../api";
 import { VIRTUAL_PROFILE, type Session } from "../session";
 import { useT } from "../i18n";
-import { VIEWS, viewDef } from "../views";
+import { viewDef, viewsFor } from "../views";
 import {
   MAX_PANES,
   edgeAt,
@@ -156,6 +163,9 @@ function Pane(props: WorkspaceProps & { pane: PaneNode }) {
   const [edge, setEdge] = useState<Edge | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const session = pane.profileId ? sessions.get(pane.profileId) : undefined;
+  // The board profile arrives after connecting: redraw the view list then.
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => session?.onStateChange(redraw), [session]);
   const profile = profiles.find((p) => p.id === pane.profileId);
   const count = panes(root).length;
   const full = count >= MAX_PANES;
@@ -205,31 +215,29 @@ function Pane(props: WorkspaceProps & { pane: PaneNode }) {
           className="seg pane-views"
           grow
           moreTitle={t("work.moreViews")}
-          items={VIEWS.filter((v) => pane.profileId !== VIRTUAL_PROFILE || v.id === "gpio").map(
-            (v) => ({
-              key: v.id,
-              active: pane.view === v.id,
-              onSelect: () => props.onChoose(pane.id, pane.profileId, v.id),
-              menu: (
-                <>
-                  <span className="pane-view-icon">{v.icon}</span>
-                  {t(v.label)}
-                </>
-              ),
-              node: (
-                <button
-                  className={pane.view === v.id ? "on" : ""}
-                  title={t(v.label)}
-                  draggable={!!pane.profileId}
-                  onDragStart={(e) => startDrag(e, { profileId: pane.profileId, view: v.id })}
-                  onClick={() => props.onChoose(pane.id, pane.profileId, v.id)}
-                >
-                  <span className="pane-view-icon">{v.icon}</span>
-                  <span className="pane-view-label">{t(v.label)}</span>
-                </button>
-              ),
-            }),
-          )}
+          items={viewsFor(session, pane.profileId === VIRTUAL_PROFILE).map((v) => ({
+            key: v.id,
+            active: pane.view === v.id,
+            onSelect: () => props.onChoose(pane.id, pane.profileId, v.id),
+            menu: (
+              <>
+                <span className="pane-view-icon">{v.icon}</span>
+                {t(v.label)}
+              </>
+            ),
+            node: (
+              <button
+                className={pane.view === v.id ? "on" : ""}
+                title={t(v.label)}
+                draggable={!!pane.profileId}
+                onDragStart={(e) => startDrag(e, { profileId: pane.profileId, view: v.id })}
+                onClick={() => props.onChoose(pane.id, pane.profileId, v.id)}
+              >
+                <span className="pane-view-icon">{v.icon}</span>
+                <span className="pane-view-label">{t(v.label)}</span>
+              </button>
+            ),
+          }))}
         />
         <span className="pane-tools">
           {session && (

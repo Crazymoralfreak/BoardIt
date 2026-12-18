@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.1.1
+
+- More boards: every Raspberry Pi (5, 4, 400, 500, 3, Zero 2 W, Compute Module 4/5),
+  NVIDIA Jetson, other Linux single-board computers (Orange Pi, Radxa Rock, …) and any Linux
+  machine over SSH. BoardIt detects the model and shows what it can do; a feature the board
+  lacks stays visible, greyed out, with the reason ("Raspberry Pi 5 only").
+- GPIO header maps per model; on a board without a known map the lines are read-only.
+  Jetson: GPU and power rails in the health view and the power mode (nvpmodel), with
+  confirmation. The board's screen also works on X11 desktops (through x11vnc).
+- ESP: ESP32 boards over USB to the PC: chip details, flashing, erasing and backing up
+  flash without Python, a serial monitor that decodes crashes. MicroPython: install it, REPL,
+  files on the board, run a script, live GPIO. ESP on Wi-Fi: found on the network, logs and
+  updates over the air. Building Arduino and PlatformIO projects with tools already on the PC.
+  MCP tools for ESP.
+- System canvas: put boards, ESPs, parts (buttons, LEDs, relays, sensors, displays,
+  power) and services (MQTT broker, Home Assistant, Telegram) on one canvas, connect them with
+  wires and links (Wi-Fi, MQTT, USB, Bluetooth, UART, Ethernet).
+- System: wiring checks — 5 V on a 3.3 V pin, shorts, two outputs on one wire, no common ground,
+  I2C address clashes, pin and supply current, battery time, ESP strapping pins.
+- System: emulation — press buttons, move sensor sliders, watch levels go along wires and messages
+  go over links; rules "when … then …" set what each board does; event log and VCD export.
+- System: bind nodes to real boards: live pin levels and temperature, I2C scan suggests parts.
+- System: code for every board (Python with gpiozero, MicroPython, Arduino) and deploy it to all
+  bound boards with one confirmation.
+- System: parts list (CSV), SVG / PNG export, a printable passport, version history and comparison,
+  templates (weather station, smart relay, watering, alarm) and lessons on the canvas.
+- Agents can build and check systems over MCP.
+- New app icon and installer artwork (Windows setup and MSI).
+- `BOARDIT_DATA_DIR` runs BoardIt on a separate data folder, for demos and screenshots.
+- Verified on a Raspberry Pi 5 and in emulation. Jetson, other SBCs, the X11 screen and ESP
+  hardware were checked against recorded outputs and stubs only: please report what you see
+  on real hardware.
+
 ## 0.1.0
 
 - Finds Raspberry Pi boards on the local network and connects in one click.

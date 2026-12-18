@@ -1,3 +1,4 @@
+import type { GpioLayout } from "../boardProfile";
 import { Channel, invoke } from "@tauri-apps/api/core";
 
 export interface PinState {
@@ -121,7 +122,8 @@ export const gpioApi = {
   unlock: (id: number, on: boolean) => invoke<void>("gpio_unlock", { id, on }),
   close: (id: number) => invoke<void>("gpio_close", { id }),
   vcd: (capture: Capture) => invoke<string>("gpio_vcd", { capture }),
-  header: () => invoke<HeaderPin[]>("gpio_header"),
+  header: (layout?: GpioLayout | null) =>
+    invoke<HeaderPin[]>("gpio_header", { layout: layout ?? null }),
   i2cNames: (addrs: number[]) => invoke<Record<string, string[]>>("gpio_i2c_names", { addrs }),
   wiring: (parts: Part[]) => invoke<{ advice: Advice[]; code: string }>("gpio_wiring", { parts }),
   virtualParts: (parts: Part[]) => invoke<void>("vgpio_parts", { parts }),
