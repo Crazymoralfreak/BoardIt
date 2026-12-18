@@ -1,7 +1,7 @@
 name: Release
 
 # A pushed tag "v<version>" builds BoardIt for Windows, macOS (Apple Silicon and
-# Intel) and Linux, signs the update packages and attaches the installers and
+# Intel, each file named for its Mac) and Linux, signs the update packages and attaches the installers and
 # the update manifest (latest.json) to the GitHub release of that tag.
 #
 # A version with a suffix (v0.2.0-beta.1) becomes a pre-release: the stable
@@ -62,18 +62,24 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # `assets` names the release files; empty keeps Tauri's own names. The macOS files
+          # say which Mac they are for, since "aarch64" and "x64" mean little to most people.
           - name: windows-x64
             os: windows-latest
             args: ""
-          - name: macos-arm64
+            assets: ""
+          - name: macos-apple-silicon
             os: macos-latest
             args: "--target aarch64-apple-darwin"
-          - name: macos-x64
+            assets: "[name]_[version]_macOS-Apple-Silicon[ext]"
+          - name: macos-intel
             os: macos-latest
             args: "--target x86_64-apple-darwin"
+            assets: "[name]_[version]_macOS-Intel[ext]"
           - name: linux-x64
             os: ubuntu-22.04
             args: ""
+            assets: ""
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -100,7 +106,7 @@ jobs:
         working-directory: app
         run: npm ci
 
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -112,9 +118,11 @@ jobs:
           releaseBody: See CHANGELOG.md for what changed.
           releaseDraft: false
           prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
-          includeUpdaterJson: true
+          uploadUpdaterJson: true
           # The signatures go into latest.json; the .sig files are not downloads.
+          # (Needs tauri-action v1: v0 ignored this input and uploaded them anyway.)
           uploadUpdaterSignatures: false
+          releaseAssetNamePattern: ${{ matrix.assets }}
           args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
 
   beta-channel:
