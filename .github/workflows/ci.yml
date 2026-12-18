@@ -7,8 +7,10 @@ name: CI
 #    server is asked for its tools. A blank window or a broken start fails the run.
 # Nothing is published from here; releases are built by release.yml from a tag.
 on:
+  # Branches are checked through their pull request; a push run of the same commit
+  # would only be cancelled by it (see concurrency).
   push:
-    branches: [master, init]
+    branches: [master]
   pull_request:
   workflow_dispatch:
 
@@ -149,7 +151,7 @@ jobs:
         if: runner.os != 'Linux'
         shell: bash
         timeout-minutes: 5
-        run: tools/ci/smoke.sh "${{ steps.app.outputs.exe }}"
+        run: bash tools/ci/smoke.sh "${{ steps.app.outputs.exe }}"
 
       # No display on Linux runners: a virtual one (Xvfb) and a session bus for the tray.
       # WebKitGTK draws in software there.
@@ -161,12 +163,12 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: "1"
           WEBKIT_DISABLE_COMPOSITING_MODE: "1"
           WEBKIT_DISABLE_DMABUF_RENDERER: "1"
-        run: tools/ci/smoke.sh dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1000x24" "${{ steps.app.outputs.exe }}"
+        run: bash tools/ci/smoke.sh dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1000x24" "${{ steps.app.outputs.exe }}"
 
       - name: MCP server answers
         shell: bash
         timeout-minutes: 2
-        run: tools/ci/mcp.sh "${{ steps.app.outputs.exe }}"
+        run: bash tools/ci/mcp.sh "${{ steps.app.outputs.exe }}"
 
       - uses: actions/upload-artifact@v4
         with:
