@@ -1,0 +1,104 @@
+/**
+ * The interface half of `BoardIt --smoke-test` (see src-tauri/src/smoke.rs): once the app has
+ * rendered, click through a few things that need no board and report to the backend, which
+ * adds its own checks and exits. Does nothing in a normal start.
+ */
+import { invoke } from "@tauri-apps/api/core";
+import en from "./i18n/en.json";
+import ru from "./i18n/ru.json";
+
+type Check = { name: string; ok: boolean; error?: string };
+
+const errors: string[] = [];
+
+/** Collect script errors from the very start, before React renders. */
+export function watchErrors() {
+  window.addEventListener("error", (e) => errors.push(String(e.message || e.error)));
+  window.addEventListener("unhandledrejection", (e) => errors.push(String(e.reason)));
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function waitFor<T>(what: () => T | null | undefined | false, ms: number): Promise<T> {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = what();
+    if (v) return v;
+    if (Date.now() > end) throw new Error("timed out");
+    await sleep(100);
+  }
+}
+
+/** A button by its label in either language. */
+function button(labels: string[]): HTMLButtonElement | null {
+  return (
+    [...document.querySelectorAll("button")].find((b) =>
+      labels.some((l) => b.textContent?.trim().startsWith(l)),
+    ) ?? null
+  );
+}
+
+const pressKey = (code: string, key: string, ctrl = false) =>
+  window.dispatchEvent(
+    new KeyboardEvent("keydown", { code, key, ctrlKey: ctrl, bubbles: true, cancelable: true }),
+  );
+
+export async function runSmoke() {
+  const smoke = await invoke<boolean>("smoke_mode").catch(() => false);
+  if (!smoke) return;
+
+  const checks: Check[] = [];
+  const check = async (name: string, run: () => Promise<unknown> | unknown) => {
+    try {
+      await run();
+      checks.push({ name, ok: true });
+    } catch (e) {
+      checks.push({ name, ok: false, error: String(e instanceof Error ? e.message : e) });
+    }
+  };
+
+  await check("window renders the toolbar", () =>
+    waitFor(() => document.querySelector(".toolbar"), 30_000),
+  );
+  await check("labels are translated", () => {
+    const raw = [...document.querySelectorAll("button, h1, h2, h3, label")]
+      .map((el) => el.textContent?.trim() ?? "")
+      .filter((s) => /^[a-z]+(\.[a-zA-Z]+)+$/.test(s));
+    if (raw.length) throw new Error(`untranslated: ${raw.slice(0, 5).join(", ")}`);
+  });
+  await check("app_info", async () => {
+    const info = await invoke<{ version: string }>("app_info");
+    if (!info.version) throw new Error("no version");
+  });
+  await check("settings_get", () => invoke("settings_get"));
+  await check("profiles_list", async () => {
+    if (!Array.isArray(await invoke("profiles_list"))) throw new Error("not a list");
+  });
+  await check("changelog", async () => {
+    if (!(await invoke<string>("changelog")).trim()) throw new Error("empty");
+  });
+  await check("command palette opens and closes", async () => {
+    pressKey("KeyK", "k", true);
+    await waitFor(() => document.querySelector(".palette"), 5_000);
+    const input = document.querySelector<HTMLInputElement>(".palette input");
+    input?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }),
+    );
+    await waitFor(() => !document.querySelector(".palette"), 5_000);
+  });
+  await check("virtual board opens with its GPIO header", async () => {
+    const open = await waitFor(() => button([en.virtual.open, ru.virtual.open]), 5_000);
+    open.click();
+    await waitFor(
+      () => [...document.querySelectorAll(".pane *")].some((el) => el.textContent === "GPIO17"),
+      15_000,
+    );
+  });
+  await check("no script errors", () => {
+    if (errors.length) throw new Error(errors.slice(0, 5).join(" | "));
+  });
+
+  await invoke("smoke_report", {
+    report: { ok: checks.every((c) => c.ok), checks, errors },
+  });
+}

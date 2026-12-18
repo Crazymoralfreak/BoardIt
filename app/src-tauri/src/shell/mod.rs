@@ -241,7 +241,9 @@ pub fn setup(app: &AppHandle) {
     let state = app.state::<AppState>();
     let settings = state.shell.get();
     // The system may have lost the autostart entry (or the user removed it).
-    if let Ok(enabled) = app.autolaunch().is_enabled()
+    // A smoke test has throwaway settings and must not change the installed copy's entry.
+    if !crate::smoke::active()
+        && let Ok(enabled) = app.autolaunch().is_enabled()
         && enabled != settings.autostart
     {
         let manager = app.autolaunch();

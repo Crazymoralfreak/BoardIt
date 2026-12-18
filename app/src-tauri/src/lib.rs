@@ -16,6 +16,7 @@ mod notify;
 mod serial;
 mod share;
 mod shell;
+mod smoke;
 mod support;
 mod sync;
 mod update;
@@ -1099,8 +1100,13 @@ pub fn run() {
     let _log = boardit_core::logging::init("boardit", log_dir.as_deref(), "info");
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "BoardIt starting");
 
-    let data_dir =
-        boardit_core::paths::data_dir().unwrap_or_else(|| std::env::temp_dir().join("BoardIt"));
+    let smoke = smoke::active();
+    let data_dir = if smoke {
+        smoke::start_watchdog();
+        smoke::data_dir()
+    } else {
+        boardit_core::paths::data_dir().unwrap_or_else(|| std::env::temp_dir().join("BoardIt"))
+    };
     let mut store = ProfileStore::load(&data_dir).unwrap_or_else(|e| {
         tracing::error!("profiles: {e}; starting empty");
         ProfileStore::empty(&data_dir)
@@ -1126,13 +1132,17 @@ pub fn run() {
         cancel: Arc::new(AtomicBool::new(false)),
     };
 
-    tauri::Builder::default()
-        // Has to be the first plugin: a second copy hands over to the running one and exits.
-        .plugin(tauri_plugin_single_instance::init(
+    let mut builder = tauri::Builder::default();
+    // Has to be the first plugin: a second copy hands over to the running one and exits.
+    // A smoke test runs next to an installed copy, so it skips the hand-over.
+    if !smoke {
+        builder = builder.plugin(tauri_plugin_single_instance::init(
             |app, arguments, _cwd| {
                 shell::second_instance(app, &arguments);
             },
-        ))
+        ));
+    }
+    builder
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec![shell::AUTOSTART_FLAG]),
@@ -1153,12 +1163,16 @@ pub fn run() {
                 integrations::apply(app.handle(), &s.integrations);
             }
             agents::start(app.handle(), data_dir);
-            update::check_at_startup(app.handle());
+            if !smoke::active() {
+                update::check_at_startup(app.handle());
+            }
             Ok(())
         })
         .on_window_event(shell::window::on_event)
         .invoke_handler(tauri::generate_handler![
             shell::app_info,
+            smoke::smoke_mode,
+            smoke::smoke_report,
             agents::agent_answer,
             agents::agent_journal,
             agents::agent_journal_clear,
