@@ -109,6 +109,13 @@ export function SettingsPage({
             onChange={(v) => set("terminalTmux", v)}
           />
         </Row>
+        <Row label={t("settings.discoverAll")} hint={t("settings.discoverAllHint")}>
+          <Switch
+            label={t("settings.discoverAll")}
+            checked={settings.discoverAllHosts}
+            onChange={(v) => set("discoverAllHosts", v)}
+          />
+        </Row>
       </Section>
 
       <SupportSection />

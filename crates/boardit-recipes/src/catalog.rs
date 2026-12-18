@@ -1056,6 +1056,8 @@ printf '{"docker":%s,"dockerRunning":%s,"nodered":%s,"noderedRunning":%s,"mosqui
                     "portainer",
                     "tailscale",
                     "rpi-connect",
+                    "x11vnc",
+                    "wayvnc",
                 ],
             },
         )],
@@ -1083,6 +1085,8 @@ case {{app}} in
   portainer) need_docker; run_ctr portainer -p 9443:9443 -v /var/run/docker.sock:/var/run/docker.sock -v portainer_data:/data portainer/portainer-ce:latest ;;
   tailscale) apt-get install -y curl; curl -fsSL https://tailscale.com/install.sh | sh; echo '>>> Run "sudo tailscale up" in the terminal and open the link it prints to sign in.' ;;
   rpi-connect) apt-get update; apt-get install -y rpi-connect; echo '>>> Sign in: run "rpi-connect signin" in the terminal and open the link.' ;;
+  x11vnc) apt-get update; apt-get install -y x11vnc ;;
+  wayvnc) apt-get update; apt-get install -y wayvnc ;;
 esac
 echo '>>> Done'"##,
         )
@@ -1325,6 +1329,36 @@ esac"##,
             "mcu.monitor",
             r##"stty -F {{port}} {{baud}} raw -echo 2>&1 || exit 2
 exec cat {{port}}"##,
+        )
+    },
+    // ---------- Jetson power modes ----------
+    Recipe {
+        mcp: Some((
+            "jetson_power",
+            "Power modes of an NVIDIA Jetson (nvpmodel): the current one and the list from /etc/nvpmodel.conf. Empty on other boards.",
+        )),
+        ..read(
+            "jetson.power",
+            r##"command -v nvpmodel >/dev/null 2>&1 || { echo '{"present":false,"modes":[]}'; exit 0; }
+q=$(nvpmodel -q 2>/dev/null)
+cur=$(printf '%s\n' "$q" | sed -n 's/^NV Power Mode: *//p' | head -n1 | tr -d '"\\')
+id=$(printf '%s\n' "$q" | sed -n '2p' | tr -dc 0-9)
+modes=$(sed -n 's/.*POWER_MODEL ID=\([0-9]*\) NAME=\([^ >"\\]*\).*/{"id":\1,"name":"\2"}/p' /etc/nvpmodel.conf 2>/dev/null | paste -sd, -)
+printf '{"present":true,"current":"%s","id":%s,"modes":[%s]}\n' "$cur" "${id:-null}" "$modes""##,
+        )
+    },
+    Recipe {
+        risk: Risk::Change,
+        sudo: true,
+        timeout_s: 60,
+        params: &[p("mode", Kind::Int { min: 0, max: 31 })],
+        mcp: Some((
+            "jetson_power_set",
+            "Switch an NVIDIA Jetson to another power mode (nvpmodel -m). Some modes need a reboot, which nvpmodel reports.",
+        )),
+        ..read(
+            "jetson.power_set",
+            r##"yes no | nvpmodel -m {{mode}} 2>&1; nvpmodel -q 2>&1 | head -n2"##,
         )
     },
     // ---------- Real-time clock (Pi 5) ----------
@@ -2036,7 +2070,8 @@ findmnt -no FSTYPE / 2>/dev/null | grep -q overlay && now=true
 if command -v raspi-config >/dev/null; then
   [ "$(raspi-config nonint get_overlay_conf 2>/dev/null)" = 0 ] && boot=true
 fi
-grep -qw 'overlayroot=tmpfs' /boot/firmware/cmdline.txt 2>/dev/null && boot=true
+cl=/boot/firmware/cmdline.txt; [ -f "$cl" ] || cl=/boot/cmdline.txt
+grep -qw 'overlayroot=tmpfs' "$cl" 2>/dev/null && boot=true
 st=$(cat /etc/systemd/journald.conf /etc/systemd/journald.conf.d/*.conf 2>/dev/null | sed -n 's/^Storage=//p' | tail -n1)
 [ -n "$st" ] || { [ -d /var/log/journal ] && st=persistent || st=volatile; }
 wd=$(systemctl show -p RuntimeWatchdogUSec --value 2>/dev/null)

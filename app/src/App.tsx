@@ -33,7 +33,8 @@ import {
   type Edge,
   type LayoutNode,
 } from "./workspace/layout";
-import { VIEWS } from "./views";
+import { VIEWS, viewsFor } from "./views";
+import { boardIcon, type BoardProfile } from "./boardProfile";
 import { DiagWizard } from "./components/DiagWizard";
 import { NewBoardWizard } from "./components/NewBoardWizard";
 import { ConnectDialog, type DialogMode } from "./components/ConnectDialog";
@@ -45,6 +46,8 @@ import { SupportBundle } from "./components/SupportBundle";
 import { Lessons } from "./components/Lessons";
 import { ProjectsDialog } from "./components/ProjectsMenu";
 import { WallView } from "./components/WallView";
+import { EspPage } from "./esp/EspPage";
+import { SystemPage } from "./system/SystemPage";
 import { OverflowRow } from "./ui/OverflowRow";
 import { ShareDialog } from "./components/ShareDialog";
 import { CastPlayer } from "./components/CastPlayer";
@@ -54,7 +57,7 @@ import { forBoard, loadSnippets, typeInto, type Snippet } from "./board/snippets
 import { listPlugins, requestPlugin, type Plugin } from "./board/plugins";
 import "./App.css";
 
-type Page = "home" | "work" | "settings" | "wall";
+type Page = "home" | "work" | "settings" | "wall" | "esp" | "system";
 
 function DeviceCard({
   title,
@@ -65,9 +68,11 @@ function DeviceCard({
   onConnect,
   onDiag,
   onForget,
+  board,
 }: {
   title: string;
   subtitle: string;
+  board?: BoardProfile | null;
   device?: Device;
   online: boolean;
   busy: boolean;
@@ -83,10 +88,17 @@ function DeviceCard({
       <div className="card-main">
         <div className="card-title">
           <span className={`dot ${online ? (ssh === "disabled" ? "warn" : "ok") : "off"}`} />
+          {board && (
+            <span className="board-icon" title={board.label}>
+              {boardIcon(board)}
+            </span>
+          )}
           {title}
         </div>
         <div className="card-sub">{subtitle}</div>
-        {device?.model && <div className="card-sub">{device.model}</div>}
+        {(board?.label ?? device?.model) && (
+          <div className="card-sub">{board?.label ?? device?.model}</div>
+        )}
       </div>
       <div className="card-actions">
         {device && <span className={`badge ${ssh}`}>{sshLabel}</span>}
@@ -637,6 +649,8 @@ function Main({
           }))
         : []),
       { id: "wall", group: g.app, title: t("wall.title"), run: () => setActive("wall") },
+      { id: "system", group: g.app, title: t("system.title"), run: () => setActive("system") },
+      { id: "esp", group: g.app, title: t("esp.title"), run: () => setActive("esp") },
       { id: "share", group: g.app, title: t("share.button"), run: () => setShareOpen(true) },
       { id: "cast", group: g.app, title: t("cast.player"), run: () => setCastOpen(true) },
       { id: "lessons", group: g.app, title: t("lessons.title"), run: () => setLessons(true) },
@@ -664,8 +678,7 @@ function Main({
         keys: i < 9 ? `Ctrl+${i + 1}` : undefined,
         run: () => showBoard(s.info.profileId),
       });
-      for (const v of VIEWS) {
-        if (s.info.profileId === VIRTUAL_PROFILE && v.id !== "gpio") continue;
+      for (const v of viewsFor(s, s.info.profileId === VIRTUAL_PROFILE)) {
         list.push({
           id: `v:${s.info.profileId}:${v.id}`,
           group: g.view,
@@ -813,6 +826,20 @@ function Main({
                 title: t("wall.hint"),
               },
               {
+                key: "system",
+                active: active === "system",
+                onSelect: () => setActive(active === "system" ? "home" : "system"),
+                label: `◇ ${t("system.title")}`,
+                title: t("system.hint"),
+              },
+              {
+                key: "esp",
+                active: active === "esp",
+                onSelect: () => setActive(active === "esp" ? "home" : "esp"),
+                label: `⌁ ${t("esp.title")}`,
+                title: t("esp.hint"),
+              },
+              {
                 key: "share",
                 onSelect: () => setShareOpen(true),
                 label: `⇄ ${t("share.button")}`,
@@ -918,6 +945,7 @@ function Main({
                 onConnect={() => connectProfile(p)}
                 onDiag={() => setDiag(p.ssh_alias ?? p.host)}
                 onForget={() => forget(p)}
+                board={p.board}
               />
             );
           })}
@@ -980,6 +1008,18 @@ function Main({
           <WallView sessions={[...sessions.values()]} visible onOpen={(p) => showBoard(p)} />
         </main>
       )}
+
+      <main className="content" style={{ display: active === "system" ? undefined : "none" }}>
+        <SystemPage
+          visible={active === "system"}
+          sessions={[...sessions.values()]}
+          onOpenBoard={(id) => showBoard(id)}
+        />
+      </main>
+
+      <main className="content" style={{ display: active === "esp" ? undefined : "none" }}>
+        <EspPage visible={active === "esp"} />
+      </main>
 
       {active === "settings" && (
         <main className="content">

@@ -93,6 +93,8 @@ pub struct Settings {
     pub gpio_api: bool,
     pub gpio_api_port: u16,
     pub integrations: Integrations,
+    /// The list of nearby devices shows every host that answers, not only boards.
+    pub discover_all_hosts: bool,
 }
 
 /// Where the built-in assistant sends its requests. The API key is kept in the
@@ -234,6 +236,7 @@ impl Default for Settings {
             gpio_api: false,
             gpio_api_port: 8765,
             integrations: Integrations::default(),
+            discover_all_hosts: false,
         }
     }
 }

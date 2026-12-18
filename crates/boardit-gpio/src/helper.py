@@ -24,11 +24,18 @@ try:
 except ImportError:
     gpiod = None
 
-HEADER = list(range(0, 28))
 WATCHDOG_S = 15.0
 MAX_EVENTS = 200_000
 MAX_CAPTURE_MS = 10_000
 CHIP_LABELS = ("pinctrl-rp1", "pinctrl-bcm2711", "pinctrl-bcm2835")
+
+# Boards other than a Raspberry Pi: the app passes which gpiochip line each header pin is,
+# as {"label": ..., "lines": {"<pin>": [chip, line]}}. Without it the helper looks for the
+# Raspberry Pi GPIO chip and uses BCM numbers 0..27 on it.
+try:
+    PIN_MAP = json.loads(base64.b64decode(os.environ.get("BOARDIT_GPIO_MAP_B64") or "") or b"null")
+except ValueError:
+    PIN_MAP = None
 
 out_lock = threading.Lock()
 
@@ -89,28 +96,70 @@ def pinctrl():
     return out
 
 
-def consumers(chip_no):
+def by_chip(lines):
+    """{chip: [(pin, line), ...]} so each chip is opened once."""
+    out = {}
+    for pin, (chip, line) in lines.items():
+        out.setdefault(chip, []).append((pin, line))
+    return out
+
+
+def consumers(lines):
     used = {}
-    if gpiod is None or chip_no is None:
+    if gpiod is None:
         return used
-    try:
-        with gpiod.Chip(f"/dev/gpiochip{chip_no}") as c:
-            for pin in HEADER:
-                info = c.get_line_info(pin)
-                if info.used:
-                    used[pin] = info.consumer or "kernel"
-    except Exception:
-        pass
+    for chip, pins in by_chip(lines).items():
+        try:
+            with gpiod.Chip(f"/dev/gpiochip{chip}") as c:
+                for pin, line in pins:
+                    info = c.get_line_info(line)
+                    if info.used:
+                        used[pin] = info.consumer or "kernel"
+        except Exception:
+            pass
     return used
+
+
+def line_funcs(lines):
+    """What pinctrl reports on a Pi, read from the GPIO character device on other boards."""
+    out = {}
+    if gpiod is None:
+        return out
+    for chip, pins in by_chip(lines).items():
+        try:
+            with gpiod.Chip(f"/dev/gpiochip{chip}") as c:
+                for pin, line in pins:
+                    info = c.get_line_info(line)
+                    output = str(info.direction).upper().endswith("OUTPUT")
+                    bias = str(info.bias).upper()
+                    out[pin] = {
+                        "func": "op" if output else "ip",
+                        "pull": "pu" if bias.endswith("PULL_UP") else "pd" if bias.endswith("PULL_DOWN") else "pn",
+                        "level": None,
+                        "desc": info.name or f"gpiochip{chip}:{line}",
+                    }
+        except Exception:
+            pass
+    return out
 
 
 class Helper:
     def __init__(self):
-        self.chip_no, self.label = find_chip()
+        self.pi = PIN_MAP is None
+        if self.pi:
+            chip_no, self.label = find_chip()
+            self.lines = {p: (chip_no, p) for p in range(0, 28)} if chip_no is not None else {}
+        else:
+            self.label = str(PIN_MAP.get("label") or "gpiochip")
+            self.lines = {int(k): (int(v[0]), int(v[1])) for k, v in PIN_MAP.get("lines", {}).items()}
+        self.pins = sorted(self.lines)
+        self.handles = {}
         self.h = None
-        if lgpio is not None and self.chip_no is not None:
+        if lgpio is not None and self.lines:
             try:
-                self.h = lgpio.gpiochip_open(self.chip_no)
+                for chip in {c for c, _ in self.lines.values()}:
+                    self.handles[chip] = lgpio.gpiochip_open(chip)
+                self.h = self.handles
             except Exception:
                 self.h = None
         # pin -> {"mode": "in"|"out"|"pwm", "pull":..., "deadline": t or None}
@@ -124,9 +173,14 @@ class Helper:
         self.lock = threading.RLock()
         self.capturing = False
 
+    def hl(self, pin):
+        """(lgpio chip handle, line offset) of a header pin."""
+        chip, line = self.lines[pin]
+        return self.handles[chip], line
+
     # ---- state ----
     def locked_reason(self, pin):
-        if pin in (0, 1):
+        if self.pi and pin in (0, 1):
             return "eeprom"
         if pin in self.used and pin not in self.owned and pin not in self.watch:
             return "used:" + self.used[pin]
@@ -136,8 +190,8 @@ class Helper:
         return None
 
     def refresh(self):
-        self.funcs = pinctrl()
-        self.used = consumers(self.chip_no)
+        self.funcs = pinctrl() if self.pi else line_funcs(self.lines)
+        self.used = consumers(self.lines)
         if not getattr(self, "boot_pull", None):
             self.boot_pull = {
                 p: {"pu": "up", "pd": "down", "pn": "none"}.get(f.get("pull", ""), None)
@@ -146,7 +200,7 @@ class Helper:
 
     def state(self):
         pins = []
-        for pin in HEADER:
+        for pin in self.pins:
             f = self.funcs.get(pin, {})
             o = self.owned.get(pin)
             pins.append(
@@ -165,7 +219,7 @@ class Helper:
                     "locked": self.locked_reason(pin),
                 }
             )
-        return {"chip": self.label, "lgpio": self.h is not None, "pins": pins}
+        return {"chip": self.label, "lgpio": self.h is not None, "pi": self.pi, "pins": pins}
 
     # ---- lines ----
     def pull_flag(self, pull):
@@ -177,23 +231,23 @@ class Helper:
 
     def claim_input(self, pin, pull=None):
         try:
-            lgpio.gpio_free(self.h, pin)
+            lgpio.gpio_free(*self.hl(pin))
         except Exception:
             pass
-        lgpio.gpio_claim_input(self.h, pin, self.pull_flag(pull) if pull else 0)
+        lgpio.gpio_claim_input(*self.hl(pin), self.pull_flag(pull) if pull else 0)
 
     def watch_free_lines(self):
         """Read-only view: free plain lines are watched as inputs with their pull kept."""
         if self.h is None:
             return
-        for pin in HEADER:
+        for pin in self.pins:
             if pin in self.owned or pin in self.watch or self.locked_reason(pin):
                 continue
             f = self.funcs.get(pin, {}).get("func", "no")
             if f not in ("no", "ip"):
                 continue  # an output left by someone else: leave it alone
             try:
-                lgpio.gpio_claim_input(self.h, pin, 0)
+                lgpio.gpio_claim_input(*self.hl(pin), 0)
                 self.watch.add(pin)
             except Exception:
                 pass
@@ -202,10 +256,10 @@ class Helper:
         """True when something outside drives the line (it ignores both pulls)."""
         self.claim_input(pin, "up")
         time.sleep(0.003)
-        up = lgpio.gpio_read(self.h, pin)
+        up = lgpio.gpio_read(*self.hl(pin))
         self.claim_input(pin, "down")
         time.sleep(0.003)
-        down = lgpio.gpio_read(self.h, pin)
+        down = lgpio.gpio_read(*self.hl(pin))
         # Back to the pull the line had before the probe.
         orig = self.funcs.get(pin, {}).get("pull", "pn")
         self.claim_input(pin, {"pu": "up", "pd": "down"}.get(orig, "none"))
@@ -214,7 +268,7 @@ class Helper:
     def to_input(self, pin):
         try:
             if self.owned.get(pin, {}).get("mode") == "pwm":
-                lgpio.tx_pwm(self.h, pin, 0, 0)
+                lgpio.tx_pwm(*self.hl(pin), 0, 0)
             self.claim_input(pin, getattr(self, "boot_pull", {}).get(pin))
             self.watch.add(pin)
         except Exception:
@@ -228,13 +282,13 @@ class Helper:
             try:
                 # Leave every line with the pull it had before BoardIt touched it.
                 self.claim_input(pin, getattr(self, "boot_pull", {}).get(pin))
-                lgpio.gpio_free(self.h, pin)
+                lgpio.gpio_free(*self.hl(pin))
             except Exception:
                 pass
         self.watch.clear()
 
     def check_free(self, pin):
-        if pin not in HEADER:
+        if pin not in self.lines:
             raise ValueError("bad_pin")
         reason = self.locked_reason(pin)
         if reason:
@@ -248,9 +302,9 @@ class Helper:
             p = self.probe(pin)
             if p["external"]:
                 return {"ok": False, "error": "driven", "probe": p}
-        level = int(value) if value is not None else lgpio.gpio_read(self.h, pin)
-        lgpio.gpio_free(self.h, pin)
-        lgpio.gpio_claim_output(self.h, pin, level, 0)
+        level = int(value) if value is not None else lgpio.gpio_read(*self.hl(pin))
+        lgpio.gpio_free(*self.hl(pin))
+        lgpio.gpio_claim_output(*self.hl(pin), level, 0)
         self.watch.discard(pin)
         deadline = time.monotonic() + max(1.0, min(float(timeout_s), 3600.0))
         self.owned[pin] = {"mode": "out", "pull": "pn", "deadline": deadline}
@@ -261,7 +315,7 @@ class Helper:
         o = self.owned.get(pin)
         if not o or o["mode"] != "out":
             return {"ok": False, "error": "not_output"}
-        lgpio.gpio_write(self.h, pin, 1 if value else 0)
+        lgpio.gpio_write(*self.hl(pin), 1 if value else 0)
         self.levels[pin] = 1 if value else 0
         return {"ok": True}
 
@@ -271,14 +325,14 @@ class Helper:
             return {"ok": False, "error": "not_output"}
         freq = max(0.1, min(float(freq), 10000.0))
         duty = max(0.0, min(float(duty), 100.0))
-        lgpio.tx_pwm(self.h, pin, freq, duty)
+        lgpio.tx_pwm(*self.hl(pin), freq, duty)
         o.update(mode="pwm", freq=freq, duty=duty)
         return {"ok": True}
 
     def op_input(self, pin, pull):
         self.check_free(pin)
         if pin in self.owned and self.owned[pin]["mode"] == "pwm":
-            lgpio.tx_pwm(self.h, pin, 0, 0)
+            lgpio.tx_pwm(*self.hl(pin), 0, 0)
         self.claim_input(pin, pull)
         self.watch.discard(pin)
         self.owned[pin] = {"mode": "in", "pull": {"up": "pu", "down": "pd"}.get(pull, "pn")}
@@ -289,22 +343,23 @@ class Helper:
         events, initial = [], {}
         cbs = []
         for pin in pins:
-            if pin not in HEADER or (self.locked_reason(pin) and pin not in self.owned):
+            if pin not in self.lines or (self.locked_reason(pin) and pin not in self.owned):
                 continue
             if self.owned.get(pin, {}).get("mode") in ("out", "pwm"):
                 continue  # our own outputs are not watched
             try:
-                lgpio.gpio_free(self.h, pin)
+                h, line = self.hl(pin)
+                lgpio.gpio_free(h, line)
                 o = self.owned.get(pin)
                 pull = {"pu": "up", "pd": "down", "pn": "none"}.get((o or {}).get("pull", ""))
-                lgpio.gpio_claim_alert(self.h, pin, lgpio.BOTH_EDGES, self.pull_flag(pull) if pull else 0)
-                initial[pin] = lgpio.gpio_read(self.h, pin)
+                lgpio.gpio_claim_alert(h, line, lgpio.BOTH_EDGES, self.pull_flag(pull) if pull else 0)
+                initial[pin] = lgpio.gpio_read(*self.hl(pin))
 
-                def cb(chip, gpio, level, tick, events=events):
+                def cb(chip, gpio, level, tick, events=events, pin=pin):
                     if level < 2 and len(events) < MAX_EVENTS:
-                        events.append((tick, gpio, level))
+                        events.append((tick, pin, level))
 
-                cbs.append(lgpio.callback(self.h, pin, lgpio.BOTH_EDGES, cb))
+                cbs.append(lgpio.callback(h, line, lgpio.BOTH_EDGES, cb))
             except Exception:
                 continue
         start = time.monotonic_ns()
@@ -362,7 +417,7 @@ class Helper:
             "ok": True,
             "i2c": ls("i2c-"),
             "spi": ls("spidev"),
-            "serial": [d for d in ("serial0", "serial1", "ttyAMA0", "ttyAMA10") if os.path.exists("/dev/" + d)],
+            "serial": [d for d in ("serial0", "serial1", "ttyAMA0", "ttyAMA10", "ttyS0", "ttyTHS0", "ttyTHS1", "ttyS1", "ttyS2") if os.path.exists("/dev/" + d)],
             "w1": sorted(os.listdir("/sys/bus/w1/devices")) if os.path.isdir("/sys/bus/w1/devices") else [],
         }
 
@@ -413,7 +468,7 @@ class Helper:
             if not self.capturing:
                 for pin in list(self.watch) + [p for p, o in self.owned.items() if o["mode"] == "in"]:
                     try:
-                        v = lgpio.gpio_read(self.h, pin)
+                        v = lgpio.gpio_read(*self.hl(pin))
                     except Exception:
                         continue
                     if self.levels.get(pin) != v:
@@ -476,7 +531,7 @@ def main():
     hp = Helper()
     hp.refresh()
     hp.watch_free_lines()
-    send({"t": "hello", "version": 1, "lgpio": hp.h is not None, "chip": hp.label,
+    send({"t": "hello", "version": 2, "lgpio": hp.h is not None, "chip": hp.label, "pi": hp.pi,
           "state": hp.state()})
     stop = threading.Event()
 
@@ -519,9 +574,9 @@ def main():
         with hp.lock:
             hp.op_uart_close()
             hp.release_all()
-        if hp.h is not None:
+        for h in hp.handles.values():
             try:
-                lgpio.gpiochip_close(hp.h)
+                lgpio.gpiochip_close(h)
             except Exception:
                 pass
 

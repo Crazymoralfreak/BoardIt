@@ -1,12 +1,13 @@
 [package]
 name = "boardit-gpio"
-description = "Raspberry Pi 40-pin header: pin table, safety rules, board helper, logic capture, I2C, wiring and code"
+description = "GPIO of boards: header layouts, safety rules, board helper, logic capture, I2C, wiring and code"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
 [dependencies]
+boardit-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

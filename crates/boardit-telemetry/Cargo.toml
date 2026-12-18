@@ -7,6 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+boardit-core.workspace = true
 serde.workspace = true
 
 [lints]

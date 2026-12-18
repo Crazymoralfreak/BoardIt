@@ -1,0 +1,21 @@
+[package]
+name = "boardit-esp"
+description = "ESP microcontrollers: serial ports, flashing, MicroPython raw REPL, pin tables, Wi-Fi discovery, Arduino OTA and builds"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+boardit-core.workspace = true
+espflash = { version = "4.7.0", default-features = false, features = ["serialport"] }
+md-5 = "0.11"
+mdns-sd = "0.23"
+serde.workspace = true
+serde_json.workspace = true
+serialport = { version = "4.10.1", default-features = false }
+thiserror.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

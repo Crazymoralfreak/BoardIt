@@ -1,3 +1,4 @@
+import { boardIcon } from "../boardProfile";
 import { useEffect, useState } from "react";
 import { api, errorOf, type Telemetry } from "../api";
 import type { Session } from "../session";
@@ -83,6 +84,16 @@ export function TelemetryView({ session, active }: { session: Session; active: b
     );
 
   const power = powerProblems(tel, t);
+  const board = tel.board ?? session.board;
+  const pi = board?.family.kind === "raspberryPi" ? board.family.model : null;
+  const supply =
+    pi === "pi5" || pi === "pi500" || pi === "cm5"
+      ? t("tele.supplyPi5")
+      : pi === "pi4" || pi === "pi400" || pi === "cm4"
+        ? t("tele.supplyPi4")
+        : pi
+          ? t("tele.supplySmall")
+          : t("tele.supplyOther");
   const memUsed =
     tel.mem_total_kb && tel.mem_available_kb != null
       ? tel.mem_total_kb - tel.mem_available_kb
@@ -92,7 +103,10 @@ export function TelemetryView({ session, active }: { session: Session; active: b
     <div className="telemetry">
       <div className="tele-head">
         <div>
-          <div className="tele-model">{tel.model ?? t("tele.unknownBoard")}</div>
+          <div className="tele-model">
+            {board && <span className="board-icon">{boardIcon(board)}</span>}
+            {tel.model || board?.label || t("tele.unknownBoard")}
+          </div>
           <div className="muted">
             {tel.os} · {tel.kernel} · {tel.arch}
           </div>
@@ -103,7 +117,7 @@ export function TelemetryView({ session, active }: { session: Session; active: b
       </div>
 
       {power.now.length > 0 && (
-        <div className="notice error">{t("tele.now", { list: power.now.join(", ") })}</div>
+        <div className="notice error">{t("tele.now", { list: power.now.join(", "), supply })}</div>
       )}
       {power.now.length === 0 && power.past.length > 0 && (
         <div className="notice warn">{t("tele.past", { list: power.past.join(", ") })}</div>
@@ -183,7 +197,24 @@ export function TelemetryView({ session, active }: { session: Session; active: b
             {tel.uptime_s != null && t("tele.uptime", { hours: (tel.uptime_s / 3600).toFixed(1) })}
           </div>
         </div>
+        {(tel.gpu_pct != null || tel.power_mw != null) && (
+          <div className="tile">
+            <div className="tile-label">{t("tele.gpuPower")}</div>
+            <div className="tile-value">{tel.gpu_pct != null ? `GPU ${tel.gpu_pct}%` : "—"}</div>
+            {tel.gpu_pct != null && <Meter value={tel.gpu_pct} max={100} warn={80} bad={95} />}
+            <div className="muted">
+              {tel.power_mw != null && t("tele.watts", { w: (tel.power_mw / 1000).toFixed(1) })}
+              {tel.power_mode && ` · ${t("tele.powerMode", { mode: tel.power_mode })}`}
+            </div>
+          </div>
+        )}
       </div>
+      {tel.thermal.length > 1 && (
+        <div className="muted small">
+          {t("tele.zones")}{" "}
+          {tel.thermal.map(([name, c]) => `${name} ${c.toFixed(1)} °C`).join(" · ")}
+        </div>
+      )}
       <div className="muted">{t("tele.addresses", { list: tel.ip_addresses.join(", ") })}</div>
       {error && <p className="error">{error}</p>}
       <HistoryCharts profileId={session.info.profileId} />

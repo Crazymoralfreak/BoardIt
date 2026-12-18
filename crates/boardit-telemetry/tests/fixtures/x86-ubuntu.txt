@@ -1,0 +1,54 @@
+@model
+
+@compatible
+@cmds
+docker
+tmux
+x11vnc
+@session
+Xorg
+gnome-shell
+@features
+rtc
+pcie
+@os
+Ubuntu 24.04.1 LTS
+@kernel
+6.8.0-45-generic
+@arch
+x86_64
+@hostname
+nuc
+@uptime
+99123.5
+@temp
+42000
+@thermal
+acpitz 42000
+x86_pkg_temp 45000
+@throttled
+@freq
+2400000
+@ncpu
+8
+@load
+0.50 0.40 0.30 1/900 4000
+@stat1
+cpu  50000 0 20000 900000 1000 0 100 0 0 0
+@stat2
+cpu  50040 0 20020 900340 1000 0 100 0 0 0
+@mem
+MemTotal:       16303340 kB
+MemAvailable:   12001204 kB
+SwapTotal:       2097148 kB
+SwapFree:        2097148 kB
+@disk
+/dev/nvme0n1p2 479596204 103456780 351699424 23% /
+@wifi
+@ssid
+@ip
+192.168.1.70
+@fan
+@tegra
+@nvp
+@end

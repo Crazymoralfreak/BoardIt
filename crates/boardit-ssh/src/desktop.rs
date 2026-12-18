@@ -1,5 +1,8 @@
 //! Remote desktop: a private `wayvnc` on the board, reachable only through this SSH
-//! connection.
+//! connection. On an X11 desktop (older Raspberry Pi OS, Jetson, most Armbian images) it
+//! is a private `x11vnc` instead: stock x11vnc cannot listen on a unix socket, so it
+//! listens on the board's loopback only, with a one-time password that only this
+//! connection learns, and is reached through an SSH `direct-tcpip` channel.
 //!
 //! BoardIt starts its own `wayvnc` on a unix socket inside `$XDG_RUNTIME_DIR` (mode
 //! 0700, owned by the user), so no TCP port is opened and no VNC password is needed:
@@ -26,8 +29,29 @@ if [ ! -d "$rt" ]; then echo "ERR no_runtime $rt"; exit 3; fi
 wl="${WAYLAND_DISPLAY:-}"
 if [ -z "$wl" ]; then wl=$(cd "$rt" && ls 2>/dev/null | grep -E '^wayland-[0-9]+$' | head -n1); fi
 if [ -z "$wl" ] || [ ! -S "$rt/$wl" ]; then
-  if [ -S /tmp/.X11-unix/X0 ] && pgrep -u "$(id -u)" -x Xorg >/dev/null 2>&1; then echo "ERR x11_session"; else echo "ERR no_wayland"; fi
-  exit 4
+  if ! { [ -S /tmp/.X11-unix/X0 ] && pgrep -x Xorg >/dev/null 2>&1; }; then echo "ERR no_wayland"; exit 4; fi
+  if ! command -v x11vnc >/dev/null 2>&1; then echo "ERR no_x11vnc"; exit 5; fi
+  umask 077
+  pw=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)
+  pwf="$rt/boardit-x11vnc-$$.pw"; log="$rt/boardit-x11vnc-$$.log"
+  printf '%s\n' "$pw" > "$pwf"
+  # Loopback only; the password file is removed by x11vnc as soon as it has read it.
+  x11vnc -display :0 -auth guess -localhost -autoport 5990 -forever -shared -noxdamage \
+    -passwdfile "rm:$pwf" __X11ARGS__ >"$log" 2>&1 &
+  pid=$!
+  trap 'kill $pid 2>/dev/null; rm -f "$pwf" "$log"; exit 0' HUP TERM INT
+  i=0; port=""
+  while [ -z "$port" ] && [ $i -lt 150 ] && kill -0 $pid 2>/dev/null; do
+    sleep 0.1; i=$((i+1)); port=$(sed -n 's/^PORT=\([0-9]*\).*/\1/p' "$log" | head -n1)
+  done
+  if [ -z "$port" ]; then echo "ERR start $(tr '\n' ' ' < "$log" | cut -c1-300)"; kill $pid 2>/dev/null; rm -f "$pwf" "$log"; exit 6; fi
+  rm -f "$pwf"
+  echo "OK tcp:$port $pw"
+  cat <&0 >/dev/null & cpid=$!
+  while kill -0 $pid 2>/dev/null && kill -0 $cpid 2>/dev/null; do sleep 1; done
+  kill $pid $cpid 2>/dev/null; wait $pid 2>/dev/null
+  rm -f "$log"
+  exit 0
 fi
 if ! command -v wayvnc >/dev/null 2>&1; then echo "ERR no_wayvnc"; exit 5; fi
 umask 077
@@ -71,9 +95,10 @@ pub struct DesktopOptions {
 pub enum DesktopError {
     /// No graphical session (Lite image, or desktop not logged in).
     NoWayland,
-    /// Desktop runs on X11, which this version does not support yet.
+    /// Desktop runs on X11 (kept for older answers; X11 is served by x11vnc now).
     X11Session,
     NoWayvnc,
+    NoX11vnc,
     NoRuntime,
     Start(String),
 }
@@ -91,6 +116,9 @@ impl DesktopError {
                 sudo raspi-config → Advanced Options → Wayland → labwc."
                 .into(),
             Self::NoWayvnc => "На плате нет wayvnc. Установите: sudo apt install wayvnc".into(),
+            Self::NoX11vnc => "Рабочий стол платы работает на X11, а x11vnc на ней нет. \
+                Установите: sudo apt install x11vnc"
+                .into(),
             Self::NoRuntime => {
                 "У пользователя нет активного сеанса на плате (нет XDG_RUNTIME_DIR).".into()
             }
@@ -101,7 +129,10 @@ impl DesktopError {
 
 /// A running `wayvnc` on the board. Dropping it (or [`RemoteDesktop::stop`]) stops it.
 pub struct RemoteDesktop {
+    /// Unix socket of wayvnc, or `tcp:<port>` on the board's loopback for x11vnc.
     pub socket: String,
+    /// One-time VNC password (x11vnc only).
+    pub password: Option<String>,
     writer: ChannelWriteHalf<client::Msg>,
     alive: Arc<AtomicBool>,
     watcher: tokio::task::JoinHandle<()>,
@@ -133,14 +164,19 @@ fn launcher(opts: &DesktopOptions) -> String {
         args.push(format!("-o {}", shell_quote(o)));
     }
     args.push(format!("-f {}", opts.max_fps.unwrap_or(30).clamp(1, 60)));
-    LAUNCHER.replace("__ARGS__", &args.join(" "))
+    let x11 = if opts.view_only { "-viewonly" } else { "" };
+    LAUNCHER
+        .replace("__ARGS__", &args.join(" "))
+        .replace("__X11ARGS__", x11)
 }
 
 /// Parse the launcher's status line.
-fn parse_status(line: &str) -> Result<String, DesktopError> {
+fn parse_status(line: &str) -> Result<(String, Option<String>), DesktopError> {
     let line = line.trim();
-    if let Some(sock) = line.strip_prefix("OK ") {
-        return Ok(sock.trim().to_owned());
+    if let Some(rest) = line.strip_prefix("OK ") {
+        let mut it = rest.split_whitespace();
+        let sock = it.next().unwrap_or_default().to_owned();
+        return Ok((sock, it.next().map(str::to_owned)));
     }
     let rest = line.strip_prefix("ERR ").unwrap_or(line);
     let (code, detail) = rest.split_once(' ').unwrap_or((rest, ""));
@@ -148,6 +184,7 @@ fn parse_status(line: &str) -> Result<String, DesktopError> {
         "no_wayland" => DesktopError::NoWayland,
         "x11_session" => DesktopError::X11Session,
         "no_wayvnc" => DesktopError::NoWayvnc,
+        "no_x11vnc" => DesktopError::NoX11vnc,
         "no_runtime" => DesktopError::NoRuntime,
         _ => DesktopError::Start(if detail.is_empty() {
             rest.to_owned()
@@ -195,7 +232,7 @@ impl Session {
         .flatten()
         .ok_or_else(|| StartError::Desktop(DesktopError::Start("нет ответа от платы".into())))?;
         match parse_status(&status) {
-            Ok(socket) => {
+            Ok((socket, password)) => {
                 tracing::info!(%socket, "wayvnc started");
                 let alive = Arc::new(AtomicBool::new(true));
                 let flag = alive.clone();
@@ -210,6 +247,7 @@ impl Session {
                 });
                 Ok(RemoteDesktop {
                     socket,
+                    password,
                     writer,
                     alive,
                     watcher,
@@ -231,8 +269,13 @@ mod tests {
     fn status_lines() {
         assert_eq!(
             parse_status("OK /run/user/1000/boardit-vnc-42.sock\n"),
-            Ok("/run/user/1000/boardit-vnc-42.sock".into())
+            Ok(("/run/user/1000/boardit-vnc-42.sock".into(), None))
         );
+        assert_eq!(
+            parse_status("OK tcp:5990 a1b2c3d4"),
+            Ok(("tcp:5990".into(), Some("a1b2c3d4".into())))
+        );
+        assert_eq!(parse_status("ERR no_x11vnc"), Err(DesktopError::NoX11vnc));
         assert_eq!(parse_status("ERR no_wayland"), Err(DesktopError::NoWayland));
         assert_eq!(
             parse_status("ERR x11_session"),

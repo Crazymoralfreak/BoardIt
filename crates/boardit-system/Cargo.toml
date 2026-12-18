@@ -1,0 +1,18 @@
+[package]
+name = "boardit-system"
+description = "The System canvas: boards, microcontrollers and parts wired into one product; electrical checks, pin-logic emulation, code generation, templates"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+boardit-core.workspace = true
+boardit-esp.workspace = true
+boardit-gpio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

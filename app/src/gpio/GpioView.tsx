@@ -4,6 +4,8 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { api, errorOf } from "../api";
 import type { Session } from "../session";
 import { ScenariosTab, VirtualParts } from "./Scenarios";
+import { PinMapEditor } from "./PinMap";
+import { isPi5Family } from "../boardProfile";
 import { useT, type TKey } from "../i18n";
 import {
   gpioApi,
@@ -20,7 +22,7 @@ import {
   type Pull,
 } from "./api";
 
-type Tab = "pins" | "analyzer" | "buses" | "wiring" | "scen";
+type Tab = "pins" | "analyzer" | "buses" | "wiring" | "scen" | "map";
 const TABS: Tab[] = ["pins", "analyzer", "buses", "wiring", "scen"];
 type Call = (r: GpioRequest) => Promise<{ ok: boolean; [k: string]: unknown } | null>;
 type TFn = (key: TKey, params?: Record<string, string | number>) => string;
@@ -40,7 +42,10 @@ export function GpioView({ session, active }: { session: Session; active: boolea
   const [header, setHeader] = useState<HeaderPin[]>([]);
   const [board, setBoard] = useState<BoardGpio | null>(null);
   const [unlocked, setUnlocked] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ kind: string; message: string } | null>(null);
+  const [reload, setReload] = useState(0);
+  const layout = session.board?.capabilities.gpio ?? null;
+  const mapped = layout === "piCompatible";
   const [notice, setNotice] = useState<string | null>(null);
   const [gone, setGone] = useState(false);
   const [askUnlock, setAskUnlock] = useState(false);
@@ -68,12 +73,12 @@ export function GpioView({ session, active }: { session: Session; active: boolea
   }, [id]);
 
   useEffect(() => {
-    gpioApi.header().then(setHeader, () => {});
+    gpioApi.header(layout).then(setHeader, () => {});
     api.docGet<Part[]>(wiringDoc(session.info.profileId)).then(
       (p) => setParts(Array.isArray(p) ? p : []),
       () => {},
     );
-  }, [session.info.profileId]);
+  }, [session.info.profileId, layout]);
 
   // The helper holds every free line while it runs: stop it, and so give the lines
   // back with their original pulls, as soon as no GPIO view of this board is open.
@@ -120,7 +125,7 @@ export function GpioView({ session, active }: { session: Session; active: boolea
           setError(null);
         },
         (e) => {
-          if (!stop) setError(errorOf(e).message);
+          if (!stop) setError(errorOf(e));
         },
       );
     const timer = setInterval(() => void refresh().catch(() => {}), 4000);
@@ -128,7 +133,7 @@ export function GpioView({ session, active }: { session: Session; active: boolea
       stop = true;
       clearInterval(timer);
     };
-  }, [id, active, session.state, refresh, t]);
+  }, [id, active, session.state, refresh, t, reload]);
 
   const call: Call = useCallback(
     async (req) => {
@@ -162,10 +167,22 @@ export function GpioView({ session, active }: { session: Session; active: boolea
     void api.docSet(wiringDoc(session.info.profileId), next);
   };
 
+  const mapSaved = () => {
+    setError(null);
+    setTab("pins");
+    setReload((n) => n + 1);
+  };
+
+  if (error?.kind === "gpio_map_needed")
+    return (
+      <div className="gpio">
+        <PinMapEditor session={session} header={header} onSaved={mapSaved} />
+      </div>
+    );
   if (error)
     return (
       <div className="gpio">
-        <div className="notice error">{error}</div>
+        <div className="notice error">{error.message}</div>
       </div>
     );
 
@@ -173,7 +190,7 @@ export function GpioView({ session, active }: { session: Session; active: boolea
     <div className="gpio">
       <div className="gpio-bar">
         <div className="seg">
-          {TABS.map((x) => (
+          {(mapped ? [...TABS, "map" as Tab] : TABS).map((x) => (
             <button key={x} className={tab === x ? "on" : ""} onClick={() => setTab(x)}>
               {t(`gpio.tab.${x}` as TKey)}
             </button>
@@ -209,8 +226,15 @@ export function GpioView({ session, active }: { session: Session; active: boolea
           <PinsTab header={header} board={board} unlocked={unlocked} parts={parts} call={call} />
         )}
         {tab === "analyzer" && <AnalyzerTab id={id} board={board} />}
+        {tab === "map" && <PinMapEditor session={session} header={header} onSaved={mapSaved} />}
         {tab === "buses" && (
-          <BusesTab id={id} call={call} uart={uart} clearUart={() => setUart("")} />
+          <BusesTab
+            id={id}
+            call={call}
+            uart={uart}
+            clearUart={() => setUart("")}
+            pi5={!session.board || isPi5Family(session.board)}
+          />
         )}
         {tab === "wiring" && <WiringTab parts={parts} onChange={saveParts} board={board} />}
         {tab === "scen" && (
@@ -753,11 +777,14 @@ function BusesTab({
   call,
   uart,
   clearUart,
+  pi5,
 }: {
   id: number;
   call: Call;
   uart: string;
   clearUart: () => void;
+  /** Pi 5, 500 or CM5 (or not known yet): their internal I2C buses 13/14 need a word. */
+  pi5: boolean;
 }) {
   const { t } = useT();
   const [buses, setBuses] = useState<Buses | null>(null);
@@ -818,7 +845,7 @@ function BusesTab({
             ))}
           </div>
         ))}
-        <p className="muted small">{t("gpio.bus.i2cNote")}</p>
+        {pi5 && <p className="muted small">{t("gpio.bus.i2cNote")}</p>}
       </section>
       <section>
         <h4>SPI</h4>

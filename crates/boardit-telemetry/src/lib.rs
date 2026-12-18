@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use boardit_core::board::{BoardProfile, Probe, detect};
 use serde::Serialize;
 
 /// POSIX sh script printing `@section` markers followed by raw values.
@@ -70,6 +71,37 @@ pub struct Telemetry {
     pub wifi_connection: Option<String>,
     pub ip_addresses: Vec<String>,
     pub fan_rpm: Option<u32>,
+    /// What the board is and can do; filled from the probe sections of the same output.
+    pub board: Option<BoardProfile>,
+    /// Every thermal zone: (type, °C), e.g. ("cpu-thermal", 52.1), ("gpu-thermal", 47.0).
+    pub thermal: Vec<(String, f32)>,
+    /// Jetson: GPU load (GR3D_FREQ) and total input power (VDD_IN) from one `tegrastats` line.
+    pub gpu_pct: Option<u32>,
+    pub power_mw: Option<u32>,
+    /// Jetson power mode name from `nvpmodel -q` ("15W", "MAXN", …).
+    pub power_mode: Option<String>,
+}
+
+/// `RAM 2448/7620MB ... GR3D_FREQ 12% ... VDD_IN 4520mW/4600mW` → (gpu %, input mW).
+pub fn parse_tegrastats(line: &str) -> (Option<u32>, Option<u32>) {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let after = |key: &str| {
+        words
+            .iter()
+            .position(|w| *w == key)
+            .and_then(|i| words.get(i + 1))
+            .copied()
+    };
+    let gpu = after("GR3D_FREQ")
+        .and_then(|v| v.split('%').next())
+        .and_then(|v| v.split('@').next())
+        .and_then(|v| v.parse().ok());
+    let power = ["VDD_IN", "POM_5V_IN"]
+        .iter()
+        .find_map(|k| after(k))
+        .and_then(|v| v.split("mW").next())
+        .and_then(|v| v.parse().ok());
+    (gpu, power)
 }
 
 fn sections(output: &str) -> HashMap<&str, Vec<&str>> {
@@ -175,6 +207,44 @@ pub fn parse(output: &str) -> Telemetry {
             t.wifi_signal_dbm = v[3].trim_end_matches('.').parse().ok();
         }
     }
+    let set = |k: &str| {
+        s.get(k)
+            .map(|v| v.iter().map(|x| x.to_string()).collect())
+            .unwrap_or_default()
+    };
+    let probe = Probe {
+        model: t.model.clone(),
+        compatible: s
+            .get("compatible")
+            .map(|v| v.iter().map(|x| x.to_string()).collect())
+            .unwrap_or_default(),
+        commands: set("cmds"),
+        session: set("session"),
+        features: set("features"),
+    };
+    // Old helpers print no probe sections: no profile rather than a wrong one.
+    if s.contains_key("cmds") || s.contains_key("compatible") {
+        t.board = Some(detect(&probe));
+    }
+    if let Some(zones) = s.get("thermal") {
+        t.thermal = zones
+            .iter()
+            .filter_map(|l| {
+                let (name, milli) = l.rsplit_once(' ')?;
+                Some((name.trim().to_owned(), milli.parse::<f32>().ok()? / 1000.0))
+            })
+            .collect();
+    }
+    if let Some(line) = first("tegra") {
+        (t.gpu_pct, t.power_mw) = parse_tegrastats(&line);
+    }
+    if let Some(lines) = s.get("nvp") {
+        // "NV Power Mode: 15W" then the mode number.
+        t.power_mode = lines
+            .iter()
+            .find_map(|l| l.split_once("Power Mode:"))
+            .map(|(_, m)| m.trim().to_owned());
+    }
     if let Some(ips) = first("ip") {
         t.ip_addresses = ips.split_whitespace().map(str::to_owned).collect();
     }
@@ -207,6 +277,55 @@ mod tests {
         assert_eq!(t.wifi_connection.as_deref(), Some("HomeNet"));
         assert_eq!(t.ip_addresses[0], "192.168.1.50");
         assert!(t.fan_rpm.is_some());
+    }
+
+    #[test]
+    fn real_pi5_has_no_profile_without_probe_sections() {
+        // Captured before the probe sections existed.
+        assert_eq!(
+            parse(include_str!("../tests/fixtures/pi5-trixie.txt")).board,
+            None
+        );
+    }
+
+    #[test]
+    fn jetson_output() {
+        let t = parse(include_str!("../tests/fixtures/jetson-orin-nano.txt"));
+        let b = t.board.unwrap();
+        assert_eq!(b.label, "Jetson Orin Nano");
+        assert!(b.capabilities.tegrastats);
+        assert_eq!(t.gpu_pct, Some(12));
+        assert_eq!(t.power_mw, Some(4520));
+        assert_eq!(t.power_mode.as_deref(), Some("15W"));
+        assert_eq!(t.thermal.len(), 3);
+        assert_eq!(t.wifi_signal_dbm, Some(-52));
+    }
+
+    #[test]
+    fn pi4_output() {
+        let t = parse(include_str!("../tests/fixtures/pi4-bookworm.txt"));
+        let b = t.board.unwrap();
+        assert_eq!(b.label, "Raspberry Pi 4");
+        assert!(!b.capabilities.pi5_fan && !b.capabilities.pmic_power);
+        assert!(b.capabilities.labwc && b.capabilities.wayland);
+        assert_eq!(t.fan_rpm, None);
+    }
+
+    #[test]
+    fn x86_linux_output() {
+        let t = parse(include_str!("../tests/fixtures/x86-ubuntu.txt"));
+        let b = t.board.unwrap();
+        assert_eq!(b.label, "Linux");
+        assert!(b.capabilities.x11);
+        assert_eq!(b.capabilities.gpio, None);
+        assert_eq!(t.thermal[0].0, "acpitz");
+    }
+
+    #[test]
+    fn tegrastats_line() {
+        let l = "RAM 2448/7620MB (lfb 2x4MB) CPU [3%@729,1%@729] GR3D_FREQ 0% cpu@47.5C VDD_IN 3946mW/3946mW";
+        assert_eq!(parse_tegrastats(l), (Some(0), Some(3946)));
+        assert_eq!(parse_tegrastats("RAM 1/2MB"), (None, None));
     }
 
     #[test]

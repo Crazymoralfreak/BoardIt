@@ -1,6 +1,7 @@
 //! BoardIt core: domain model shared by discovery, SSH, diagnostics and UI,
 //! plus cross-cutting infrastructure (logging with secret redaction, app paths).
 
+pub mod board;
 pub mod device;
 pub mod docs;
 pub mod history;

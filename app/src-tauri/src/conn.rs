@@ -342,7 +342,20 @@ pub async fn disconnect(state: &AppState, id: u64) {
 pub async fn telemetry(state: &AppState, id: u64) -> UiResult<boardit_telemetry::Telemetry> {
     let c = state.conns.get(id).await?;
     let out = c.session.exec(boardit_telemetry::SCRIPT).await?;
-    Ok(boardit_telemetry::parse(&out.stdout))
+    let t = boardit_telemetry::parse(&out.stdout);
+    // Remember what the board is, for its icon and model in the list of boards.
+    if let Some(board) = &t.board {
+        let mut store = state.store.lock().expect("store");
+        if let Some(p) = store.profiles.iter_mut().find(|p| p.id == c.profile_id)
+            && p.board.as_ref() != Some(board)
+        {
+            p.board = Some(board.clone());
+            if let Err(e) = store.save() {
+                tracing::warn!("saving the board profile: {e}");
+            }
+        }
+    }
+    Ok(t)
 }
 
 pub(crate) async fn sftp(state: &AppState, id: u64) -> UiResult<Arc<SftpSession>> {

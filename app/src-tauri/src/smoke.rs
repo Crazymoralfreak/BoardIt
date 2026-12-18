@@ -77,6 +77,11 @@ async fn backend_checks() -> Vec<(String, Result<(), String>)> {
         },
     ));
 
+    out.push((
+        "System template passes checks and runs".into(),
+        crate::system::smoke().map(|_| ()),
+    ));
+
     let header = boardit_gpio::header::pins();
     out.push((
         "40-pin header map".into(),

@@ -4,6 +4,7 @@ import { useT } from "../i18n";
 import type { ViewProps } from "../views";
 import { boardApi, type AptStatus } from "./api";
 import { RtcCard } from "./RtcCard";
+import { JetsonPowerCard } from "./JetsonPowerCard";
 import { SecurityCard } from "./SecurityCard";
 import { ProtectCard } from "./ProtectCard";
 import { useBoardActions } from "./actions";
@@ -172,6 +173,7 @@ export function SystemView({ session, active }: ViewProps) {
         )}
       </section>
       <RtcCard session={session} />
+      {session.board?.capabilities.nvpmodel && <JetsonPowerCard session={session} />}
       <ProtectCard session={session} />
       <SecurityCard session={session} />
       {actions.dialogs}

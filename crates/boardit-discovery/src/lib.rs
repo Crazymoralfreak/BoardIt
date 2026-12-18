@@ -36,7 +36,9 @@ pub struct Config {
     pub ttl: Duration,
     /// Names to resolve via mDNS besides the defaults (saved profiles).
     pub hostnames: Vec<String>,
-    pub pi_only: bool,
+    /// Only single-board computers (Raspberry Pi, Jetson and other boards known by their
+    /// MAC vendor or host name); `false` lists every host that answers.
+    pub boards_only: bool,
 }
 
 impl Default for Config {
@@ -47,12 +49,19 @@ impl Default for Config {
             probe_interval: Duration::from_secs(10),
             ttl: Duration::from_secs(45),
             hostnames: Vec::new(),
-            pi_only: true,
+            boards_only: true,
         }
     }
 }
 
-pub const DEFAULT_HOSTNAMES: &[&str] = &["raspberrypi", "raspberrypi5", "raspberrypi4"];
+pub const DEFAULT_HOSTNAMES: &[&str] = &[
+    "raspberrypi",
+    "raspberrypi5",
+    "raspberrypi4",
+    "orangepi5",
+    "rock-5b",
+    "jetson",
+];
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
@@ -71,6 +80,7 @@ enum Msg {
 enum Cmd {
     Rescan,
     Hostnames(Vec<String>),
+    BoardsOnly(bool),
 }
 
 /// Handle to the running discovery engine. Dropping it stops the engine.
@@ -106,6 +116,12 @@ impl Discovery {
 
     pub fn set_hostnames(&self, names: Vec<String>) {
         let _ = self.cmd.try_send(Cmd::Hostnames(names));
+    }
+
+    /// Switch between "boards only" and "every host"; takes effect for hosts seen from now on.
+    pub fn set_boards_only(&self, on: bool) {
+        let _ = self.cmd.try_send(Cmd::BoardsOnly(on));
+        let _ = self.cmd.try_send(Cmd::Rescan);
     }
 
     /// Resolve a `.local` name via our own mDNS (fast), empty if unknown.
@@ -164,7 +180,7 @@ async fn run(
     mut cmd_rx: mpsc::Receiver<Cmd>,
     ev_tx: mpsc::Sender<Event>,
 ) {
-    let mut reg = Registry::new(config.pi_only);
+    let mut reg = Registry::new(config.boards_only);
     // Last SSH probe per address: new boards are probed at once, not on the next tick.
     let mut probed: std::collections::HashMap<IpAddr, tokio::time::Instant> = Default::default();
     let mut hostnames: Vec<String> = DEFAULT_HOSTNAMES.iter().map(|s| s.to_string()).collect();
@@ -211,6 +227,7 @@ async fn run(
             }
             cmd = cmd_rx.recv() => match cmd {
                 Some(Cmd::Rescan) => spawn_pass(&config, mdns.clone(), &hostnames, obs_tx.clone(), config.sweep),
+                Some(Cmd::BoardsOnly(on)) => reg.boards_only = on,
                 Some(Cmd::Hostnames(names)) => {
                     for n in names {
                         let n = n.trim_end_matches(".local").to_owned();

@@ -219,6 +219,16 @@ pub fn apply(app: &AppHandle, old: &Settings, new: &Settings) {
     if old.ui_scale != new.ui_scale {
         window::apply_zoom(app, new.ui_scale);
     }
+    if old.discover_all_hosts != new.discover_all_hosts {
+        let on = !new.discover_all_hosts;
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let state = app.state::<crate::AppState>();
+            if let Some(d) = state.discovery.lock().await.as_ref() {
+                d.set_boards_only(on);
+            }
+        });
+    }
     if old.autostart != new.autostart {
         let manager = app.autolaunch();
         let switched = if new.autostart {

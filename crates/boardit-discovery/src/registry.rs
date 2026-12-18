@@ -30,7 +30,7 @@ pub enum Change {
 #[derive(Debug, Default)]
 pub struct Registry {
     /// Only start tracking devices that look like a Raspberry Pi (MAC prefix or hostname).
-    pub pi_only: bool,
+    pub boards_only: bool,
     devices: Vec<Device>,
     /// Last ARP knowledge, used to attach MACs to mDNS-only sightings.
     arp: HashMap<IpAddr, MacAddr>,
@@ -44,9 +44,9 @@ fn normalize_host(h: &str) -> String {
 }
 
 impl Registry {
-    pub fn new(pi_only: bool) -> Self {
+    pub fn new(boards_only: bool) -> Self {
         Self {
-            pi_only,
+            boards_only,
             ..Default::default()
         }
     }
@@ -94,13 +94,13 @@ impl Registry {
         let idx = match self.find(&obs, mac) {
             Some(i) => i,
             None => {
-                let is_pi = mac.as_ref().is_some_and(oui::is_raspberry_pi)
+                let is_board = mac.as_ref().is_some_and(oui::is_board)
                     || obs
                         .hostname
                         .as_deref()
-                        .is_some_and(oui::hostname_looks_like_pi)
+                        .is_some_and(oui::hostname_looks_like_board)
                     || obs.source == Some(DiscoverySource::Manual);
-                if self.pi_only && !is_pi {
+                if self.boards_only && !is_board {
                     return None;
                 }
                 let id = match (mac, &obs.hostname, obs.ips.first()) {
@@ -250,7 +250,7 @@ mod tests {
     }
 
     #[test]
-    fn pi_only_ignores_other_hosts() {
+    fn boards_only_ignores_other_hosts() {
         let mut r = Registry::new(true);
         assert!(
             r.observe(arp("192.168.0.10", "00:11:22:33:44:55", 1))

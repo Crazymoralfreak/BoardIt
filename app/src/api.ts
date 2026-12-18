@@ -1,5 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { currentLanguage, type Language } from "./i18n/translate";
+import type { BoardProfile } from "./boardProfile";
 
 export type SshStatus = "unknown" | "available" | "disabled" | "auth_required";
 
@@ -30,6 +31,7 @@ export interface Profile {
   mac: string | null;
   last_address: string | null;
   last_connected_ms: number | null;
+  board?: BoardProfile | null;
 }
 
 export interface UiError {
@@ -90,6 +92,7 @@ export interface Settings {
     };
     telegram: { enabled: boolean; chatId: string; alerts: boolean; allowReboot: boolean };
   };
+  discoverAllHosts: boolean;
 }
 
 export interface AssistantSettings {
@@ -220,6 +223,11 @@ export interface Telemetry {
   wifi_connection: string | null;
   ip_addresses: string[];
   fan_rpm: number | null;
+  board: BoardProfile | null;
+  thermal: [string, number][];
+  gpu_pct: number | null;
+  power_mw: number | null;
+  power_mode: string | null;
 }
 
 export interface FileEntry {
@@ -344,7 +352,10 @@ export const api = {
     invoke<void>("term_resize", { id, cols, rows }),
   disconnect: (id: number) => invoke<void>("disconnect", { id }),
   desktopStart: (id: number, output?: string) =>
-    invoke<{ url: string }>("desktop_start", { id, output: output ?? null }),
+    invoke<{ url: string; password: string | null }>("desktop_start", {
+      id,
+      output: output ?? null,
+    }),
   desktopStop: (id: number) => invoke<void>("desktop_stop", { id }),
   telemetry: (id: number) => invoke<Telemetry>("telemetry", { id }),
   filesHome: (id: number) => invoke<string>("files_home", { id }),

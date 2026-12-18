@@ -2,10 +2,12 @@
 
 # BoardIt
 
-**Your Raspberry Pi, one click away.**
+**Your Raspberry Pi, Jetson and ESP, one click away.**
 
-Find every Raspberry Pi on your network and open it in one window: its screen with mouse and
-keyboard, a terminal, files, health and GPIO. No cloud account, no VNC setup, nothing exposed to
+Find every Raspberry Pi and other single-board computer on your network and open it in one
+window: its screen with mouse and keyboard, a terminal, files, health and GPIO. Flash and talk to
+ESP32 boards, and put boards, ESPs and parts together on the System canvas to check and emulate a
+whole product. No cloud account, no VNC setup, nothing exposed to
 the network. Everything runs over SSH on your local network.
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
@@ -27,6 +29,9 @@ the network. Everything runs over SSH on your local network.
 - [Features](#features)
 - [A quick tour](#a-quick-tour)
 - [GPIO without burning the board](#gpio-without-burning-the-board)
+- [Supported boards](#supported-boards)
+- [ESP](#esp)
+- [The System canvas](#the-system-canvas)
 - [Agents and MCP](#agents-and-mcp)
 - [Privacy and safety](#privacy-and-safety)
 - [Requirements](#requirements)
@@ -59,6 +64,8 @@ BoardIt puts all of that in one desktop app that knows what a Raspberry Pi is:
 | 📁 **Files** | Browse, upload, download, rename, delete; drag and drop; a built-in text editor |
 | 🌡️ **Health** | Model, OS, temperature, load, throttling and power problems, memory, disk, Wi-Fi, fan; history and alerts |
 | 🔌 **GPIO** | Live 40-pin header, logic analyzer with VCD export, I2C/SPI/UART, wiring advice, gpiozero code, scenarios |
+| 🧩 **System canvas** | Boards, ESPs, parts and services wired together: checks, emulation, code for every board, deploy |
+| 📟 **ESP** | ESP32 over USB or Wi-Fi: flash, serial monitor, MicroPython, OTA, Arduino and PlatformIO builds |
 | 🧪 **Virtual board** | Try GPIO circuits and lessons without hardware: press buttons, watch LEDs and servos |
 | 🪟 **Split views** | Up to four views side by side, from any boards; the layout is remembered |
 | ⚡ **Command palette** | **Ctrl+K** for everything: connect, open a view, run a snippet, open a project |
@@ -154,6 +161,68 @@ scan** that names known chips; a **UART monitor**; a **wiring editor** that pick
 about dangerous circuits (a relay or motor straight on a pin) and writes gpiozero code; and
 **scenarios** such as "the button on GPIO27 toggles GPIO17". All of it works on the virtual board too.
 
+## Supported boards
+
+| Board | What works |
+|---|---|
+| Raspberry Pi 5, 500, CM5 | Everything, including the power readout, the fan curve, the RTC, PCIe and EEPROM settings |
+| Raspberry Pi 4, 400, CM4, 3, Zero 2 W | Everything except what the model lacks: such cards stay greyed out with the reason |
+| NVIDIA Jetson (Orin Nano and others) | Terminal, files, health with GPU and power rails, the power mode (nvpmodel), GPIO with the Jetson header map |
+| Other Linux single-board computers (Orange Pi, Radxa Rock, …) | Terminal, files, health, services, Docker; GPIO lines are read-only unless BoardIt knows the header |
+| Any Linux machine over SSH | Terminal, files, services, Docker, the scheduler, health and MCP |
+| ESP32, ESP32-S3, ESP32-C3, ESP8266 | Over USB or Wi-Fi, see [ESP](#esp) |
+
+BoardIt reads the model from the board itself, so there is nothing to choose. The board's screen
+works on Wayland (Raspberry Pi OS) and on X11 desktops, through `x11vnc` on the board.
+
+## ESP
+
+Plug an ESP into your computer and it shows up on the **ESP** page:
+
+- **Chip details, flashing, erasing and backing up flash** without Python or esptool: BoardIt
+  checks that the image matches the chip before writing it.
+- **Serial monitor** with reset, speed and crash decoding (backtrace addresses become
+  function names when the firmware's ELF file and the toolchain's `addr2line` are at hand).
+- **MicroPython**: install it, a REPL in the terminal, the board's files in the file manager,
+  run a script, and a live GPIO view that keeps the flash and strapping pins out of reach.
+- **On Wi-Fi**: ESPHome, Arduino OTA, WebREPL and Tasmota devices are found on the network;
+  read their logs and update them over the air.
+- **Arduino and PlatformIO**: build a sketch or a project with `arduino-cli` or `pio` already
+  installed on your PC, then upload it over USB or OTA.
+
+Opening a serial port resets most ESP boards, and writing flash replaces what is on it: BoardIt
+asks before both.
+
+## The System canvas
+
+**System** is a canvas for a whole product: boards, ESPs, parts and services on one sheet.
+
+![The System canvas: a button on a Raspberry Pi switches a relay on an ESP32 over MQTT](docs/screenshots/system.jpg)
+
+- **Build it.** Drag Raspberry Pi, Jetson, ESP32, Pico or Arduino boards, buttons, LEDs, relays,
+  servos, pumps, sensors (BME280, DHT22, PIR, HC-SR04, DS18B20, soil moisture), displays, power
+  supplies and batteries, an MQTT broker, Home Assistant or Telegram. Draw wires from pin to pin
+  and links for Wi-Fi, MQTT, USB, Bluetooth, UART and Ethernet. Two views of the same system:
+  **Layout** with every pin and **Blocks** with nodes and links only.
+- **Check it.** BoardIt flags 5 V on a 3.3 V pin, shorts, two outputs on one wire, a missing
+  common ground, I2C address clashes, pin and total current, the power-supply budget and battery
+  time, and ESP strapping pins, right on the canvas.
+- **Emulate it.** Press buttons with the mouse, move sensor sliders and watch levels travel
+  along wires and messages along links. What each board does is set by rules: "when GPIO17
+  falls, publish `toggle` to `home/relay`". The event log exports to VCD.
+- **Connect real boards.** Bind a node to a connected board or an ESP port: the canvas shows
+  live pin levels and temperature, and an I2C scan offers to add the sensors it finds.
+- **Ship it.** BoardIt writes the code for every board from the diagram (Python with gpiozero,
+  MicroPython or Arduino, with pins and MQTT topics filled in), and **Deploy all** uploads it to
+  the bound boards after one confirmation.
+- **Document it.** Parts list with CSV export, SVG and PNG export, a printable passport,
+  version history with a comparison, ready-made templates (weather station, smart relay,
+  plant watering, alarm) and lessons that check what you built.
+
+Systems are plain `*.boardit-system.json` files, so they fit in git, and agents can build and
+check them over MCP (`system_new`, `system_add_node`, `system_connect`, `system_check`,
+`system_simulate`, `system_code`, …).
+
 ## Agents and MCP
 
 BoardIt is an MCP server, so Claude Code and other agents can work with your boards: list them,
@@ -185,14 +254,17 @@ window is open. Every call goes into a journal you can review in the settings.
 ## Requirements
 
 - **Your computer:** Windows 10/11, macOS or Linux.
-- **The board:** Raspberry Pi OS (Bookworm or newer) with SSH enabled. The **Screen** view needs
-  the desktop edition (Wayland, the default); everything else also works on Lite.
-- **GPIO:** Pi 5, Pi 4, Pi 3 or Zero 2 with `python3`, `gpiod` and `lgpio`, which ship with
-  Raspberry Pi OS.
+- **The board:** Raspberry Pi OS (Bookworm or newer) or another Linux with SSH enabled. The
+  **Screen** view needs a desktop (Wayland, or X11 with `x11vnc`); everything else also works
+  without one. See [Supported boards](#supported-boards).
+- **GPIO:** `python3` and `gpiod` on the board (`lgpio` too on a Raspberry Pi); Raspberry Pi OS
+  ships them.
+- **ESP:** a USB cable (and the CP210x or CH340 driver on Windows if the port does not appear).
 
 ## Build from source
 
-There are no releases yet. You need Rust (stable), Node.js LTS and the
+Installers are on the [Releases](https://github.com/Crazymoralfreak/BoardIt/releases) page.
+To build it yourself you need Rust (stable), Node.js LTS and the
 [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS.
 
 ```sh
@@ -227,6 +299,8 @@ Set `RUST_LOG=boardit=trace` for verbose logs.
 | `crates/boardit-provision` | OS images, SD cards, first-boot settings |
 | `crates/boardit-gpio` | Header map, safety rules, wiring advice, the virtual board, VCD |
 | `crates/boardit-recipes` | Vetted board scripts with their risk level, and plugins |
+| `crates/boardit-esp` | ESP: serial ports, flashing, MicroPython raw REPL, network discovery, OTA, builds |
+| `crates/boardit-system` | The System canvas: parts library, checks, emulator, code generation, templates |
 | `crates/boardit-mcp` | The MCP server |
 | `crates/boardit-cli` | The `boardit` command-line tool |
 | `tools/` | Plugin examples and the remote GPIO adapter for gpiozero |
@@ -234,7 +308,8 @@ Set `RUST_LOG=boardit=trace` for verbose logs.
 ## Status and roadmap
 
 BoardIt is in early development: the features above work and have been tried on a Raspberry Pi 5,
-but expect rough edges. Writing a new OS image to a card is experimental. The plan lives in
+but expect rough edges. Jetson, other boards, the X11 screen and ESP hardware have so far been
+checked only against recorded outputs and in emulation: reports from real hardware help a lot. Writing a new OS image to a card is experimental. The plan lives in
 [docs/PLAN.md](docs/PLAN.md), and changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 Bug reports are welcome. The **support bundle** (Settings → Support) collects logs and a

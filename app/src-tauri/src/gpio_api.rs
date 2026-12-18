@@ -143,9 +143,21 @@ async fn handle(app: &AppHandle, v: Value) -> Value {
             let mut out =
                 vec![json!({"board": gpio::VIRTUAL, "title": "virtual", "virtual": true})];
             for (id, title, profile) in state.conns.list().await {
-                out.push(
-                    json!({"board": id, "title": title, "profileId": profile, "virtual": false}),
-                );
+                let model = state
+                    .store
+                    .lock()
+                    .expect("store")
+                    .profiles
+                    .iter()
+                    .find(|p| p.id == profile)
+                    .and_then(|p| p.board.as_ref().map(|b| b.label.clone()));
+                out.push(json!({
+                    "board": id,
+                    "title": title,
+                    "profileId": profile,
+                    "model": model,
+                    "virtual": false,
+                }));
             }
             json!({"ok": true, "boards": out})
         }

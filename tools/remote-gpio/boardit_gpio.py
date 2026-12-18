@@ -27,7 +27,22 @@ __all__ = ["BoardIt", "BoardItFactory", "BoardItError"]
 
 OUTPUT_TIMEOUT_S = 30
 # Revision codes only pick the header layout (all 40-pin boards share it).
+# Board revision codes gpiozero uses to know the header; the Pi 500/CM5 share the Pi 5 one,
+# the 400/CM4 the Pi 4 one (same 40-pin header).
 REVISIONS = {"5": 0xD04170, "4": 0xC03111, "3": 0xA020D3, "zero 2": 0x902120}
+
+
+def model_key(model):
+    """'Raspberry Pi 4 Model B' -> '4'; unknown or another board -> '5' (same header)."""
+    m = (model or "").lower()
+    if "zero 2" in m:
+        return "zero 2"
+    for key, words in (("5", ("pi 5", "pi 500", "compute module 5")),
+                       ("4", ("pi 4", "pi 400", "compute module 4")),
+                       ("3", ("pi 3",))):
+        if any(w in m for w in words):
+            return key
+    return "5"
 
 
 class BoardItError(RuntimeError):
@@ -191,7 +206,7 @@ class BoardItFactory(PiFactory):
         boards = self.api.boards()
         for b in boards:
             if b["board"] == board or str(b["board"]) == str(board) or b["title"] == board or b.get("profileId") == board:
-                return b["board"], "5"
+                return b["board"], model_key(b.get("model"))
         names = ", ".join(str(b["title"]) for b in boards)
         raise BoardItError(f"no connected board {board!r} in BoardIt (connected: {names})")
 
