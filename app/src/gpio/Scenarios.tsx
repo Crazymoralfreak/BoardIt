@@ -24,6 +24,9 @@ const doc = (profileId: string) =>
     .replace(/[^a-z0-9-]/g, "-")
     .slice(0, 50);
 
+/** The output a "toggle" rule drives; the list shows GPIO17 until another pin is picked. */
+export const togglePin = (r: Rule) => Number(r.arg) || 17;
+
 /** Matches level changes against the rules. Pure, so it can be tested. */
 export function firedRules(
   rules: Rule[],
@@ -99,7 +102,7 @@ export function ScenariosTab({
               (e) => note(`⚠ ${String(e)}`),
             );
           } else {
-            const pin = Number(rule.arg);
+            const pin = togglePin(rule);
             const cur = board?.pins.find((p) => p.pin === pin);
             if (!unlocked || cur?.mode !== "out") {
               note(t("scen.toggleSkipped", { pin }));
@@ -186,14 +189,20 @@ export function ScenariosTab({
             </select>
             <select
               value={r.action}
-              onChange={(e) => upd(i, { action: e.target.value as Rule["action"] })}
+              onChange={(e) => {
+                const action = e.target.value as Rule["action"];
+                // A message is not a pin number, and a pin number is not a message.
+                const arg =
+                  action === "toggle" ? String(togglePin(r)) : r.action === "toggle" ? "" : r.arg;
+                upd(i, { action, arg });
+              }}
             >
               <option value="notify">{t("scen.notify")}</option>
               <option value="command">{t("scen.command")}</option>
               <option value="toggle">{t("scen.toggle")}</option>
             </select>
             {r.action === "toggle" ? (
-              pinSelect(Number(r.arg) || 17, (pin) => upd(i, { arg: String(pin) }))
+              pinSelect(togglePin(r), (pin) => upd(i, { arg: String(pin) }))
             ) : (
               <input
                 value={r.arg}
@@ -282,9 +291,22 @@ export function ScenariosTab({
 }
 
 /** Buttons you can press and LEDs that light, for the board without hardware. */
-export function VirtualParts({ parts }: { parts: Part[] }) {
+/** Servo angle for a 50 Hz duty (0..1): 1 ms (5 %) is 0°, 2 ms (10 %) is 180°. */
+export const servoAngle = (duty: number) =>
+  Math.round(Math.min(180, Math.max(0, ((duty * 100 - 5) / 5) * 180)));
+
+export function VirtualParts({
+  parts,
+  onPress,
+}: {
+  parts: Part[];
+  /** Runs once a press has reached the board; the release waits for it. */
+  onPress?: (part: Part) => void | Promise<void>;
+}) {
   const { t } = useT();
   const [out, setOut] = useState<Record<string, number>>({});
+  // A quick click must not release before the press lands: releases wait for it.
+  const pressing = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
     void gpioApi.virtualParts(parts);
   }, [parts]);
@@ -292,6 +314,16 @@ export function VirtualParts({ parts }: { parts: Part[] }) {
     const timer = setInterval(() => gpioApi.virtualOutputs().then(setOut, () => {}), 150);
     return () => clearInterval(timer);
   }, []);
+  const press = (p: Part, down: boolean) => {
+    pressing.current = pressing.current.then(async () => {
+      try {
+        setOut(await gpioApi.virtualPress(p.id, down));
+        if (down) await onPress?.(p);
+      } catch {
+        /* the board went away */
+      }
+    });
+  };
   if (parts.length === 0) return <div className="notice">{t("virtual.noParts")}</div>;
   return (
     <div className="virtual-parts">
@@ -300,23 +332,33 @@ export function VirtualParts({ parts }: { parts: Part[] }) {
           <button
             key={p.id}
             className="virtual-button"
-            onPointerDown={() => void gpioApi.virtualPress(p.id, true).then(setOut)}
-            onPointerUp={() => void gpioApi.virtualPress(p.id, false).then(setOut)}
-            onPointerLeave={() => void gpioApi.virtualPress(p.id, false).then(setOut)}
+            onPointerDown={() => press(p, true)}
+            onPointerUp={() => press(p, false)}
+            onPointerLeave={(e) => e.buttons && press(p, false)}
           >
             ⏺ {p.name || t(`gpio.part.${p.kind}`)} · GPIO{p.pin}
           </button>
         ) : (
           <span key={p.id} className="virtual-out">
-            <span
-              className="virtual-led"
-              style={{ opacity: 0.15 + 0.85 * (out[p.id] ?? 0) }}
-              aria-hidden
-            />
+            {p.kind === "servo" ? (
+              <span className="virtual-servo" aria-hidden>
+                ⟲
+              </span>
+            ) : (
+              <span
+                className="virtual-led"
+                style={{ opacity: 0.15 + 0.85 * (out[p.id] ?? 0) }}
+                aria-hidden
+              />
+            )}
             {p.name || t(`gpio.part.${p.kind}`)} · GPIO{p.pin} ·{" "}
-            {(out[p.id] ?? 0) > 0
-              ? t("virtual.on", { pct: Math.round((out[p.id] ?? 0) * 100) })
-              : t("virtual.off")}
+            {p.kind === "servo"
+              ? (out[p.id] ?? 0) > 0
+                ? t("virtual.servoAt", { deg: servoAngle(out[p.id] ?? 0) })
+                : t("virtual.noSignal")
+              : (out[p.id] ?? 0) > 0
+                ? t("virtual.on", { pct: Math.round((out[p.id] ?? 0) * 100) })
+                : t("virtual.off")}
           </span>
         ),
       )}

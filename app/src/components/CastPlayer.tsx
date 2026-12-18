@@ -3,10 +3,12 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { parse, type Cast } from "../board/cast";
 import { useT } from "../i18n";
+import { useEscape } from "../ui/useEscape";
 
 /** Play a terminal recording (.cast). Long pauses are cut to 2 s. */
 export function CastPlayer({ onClose }: { onClose: () => void }) {
   const { t } = useT();
+  useEscape(onClose);
   const host = useRef<HTMLDivElement>(null);
   const [cast, setCast] = useState<Cast | null>(null);
   const [error, setError] = useState<string | null>(null);

@@ -3,6 +3,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { useT } from "../i18n";
 import { loadProjects, newId, saveProjects, type Project } from "../projects";
 import { panes, type LayoutNode } from "../workspace/layout";
+import { useEscape } from "../ui/useEscape";
 
 /** The projects dialog: save what is open now, open, edit, delete. */
 export function ProjectsDialog({
@@ -19,6 +20,7 @@ export function ProjectsDialog({
   onClose: () => void;
 }) {
   const { t } = useT();
+  useEscape(onClose);
   const [list, setList] = useState<Project[] | null>(null);
   const [edit, setEdit] = useState<Project | null>(null);
 

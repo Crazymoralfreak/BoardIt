@@ -102,6 +102,7 @@ export function UartConsole({ onClose }: { onClose: () => void }) {
         </details>
         <div className="row">
           <select
+            className="grow"
             value={port}
             onChange={(e) => setPort(e.target.value)}
             disabled={open != null}
@@ -124,6 +125,7 @@ export function UartConsole({ onClose }: { onClose: () => void }) {
             ⟳
           </button>
           <select
+            style={{ flex: "none" }}
             value={baud}
             onChange={(e) => setBaud(Number(e.target.value))}
             disabled={open != null}

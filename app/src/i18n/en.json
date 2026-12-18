@@ -21,7 +21,9 @@
     "coreDown": "The core is not available: {message}",
     "status": "v{version} · boards found: {count}",
     "settings": "Settings",
-    "home": "Boards"
+    "home": "Boards",
+    "moreBoards": "More boards",
+    "moreActions": "More actions"
   },
   "home": {
     "scan": "Scan",
@@ -325,7 +327,8 @@
     "notConnected": "{name} is not connected.",
     "empty": "Choose a board for this pane. Drag a board tab or a view button to the edge of a pane to open it side by side.",
     "dragHint": "Drag to the edge of a pane to open side by side",
-    "rebooting": "The board is rebooting. BoardIt reconnects by itself when it is back."
+    "rebooting": "The board is rebooting. BoardIt reconnects by itself when it is back.",
+    "moreViews": "More views"
   },
   "gpio": {
     "tab": {
@@ -400,7 +403,9 @@
       "no_bus": "This I2C bus is not enabled",
       "bad_pin": "Not a header GPIO pin",
       "locked_ui": "Control is locked: unlock it first",
-      "bad_args": "Bad parameters"
+      "bad_args": "Bad parameters",
+      "no_uart": "UART is not available here: the virtual board has none; on a real board turn on the serial port in Board settings.",
+      "unknown_op": "The GPIO helper on the board is out of date and does not know this command. Close the GPIO tab and open it again."
     },
     "an": {
       "pins": "Pins:",
@@ -410,7 +415,8 @@
       "vcd": "Save VCD",
       "events": "edges: {n}",
       "truncated": "capture truncated",
-      "hint": "Pick pins and a duration. Edges carry kernel timestamps; the VCD file opens in PulseView and GTKWave."
+      "hint": "Pick pins and a duration. Edges carry kernel timestamps; the VCD file opens in PulseView and GTKWave.",
+      "ownHint": "Outputs set here (HIGH/LOW, PWM) are not recorded. To see their signal, wire the output to a free pin with a jumper and record that pin."
     },
     "bus": {
       "scan": "Scan",
@@ -708,7 +714,9 @@
     "banner": "This is a virtual board: there is no real hardware. Parts come from the Wiring tab. Press buttons with the mouse.",
     "noParts": "Add parts on the Wiring tab and they appear here.",
     "on": "on, {pct}%",
-    "off": "off"
+    "off": "off",
+    "servoAt": "at {deg}°",
+    "noSignal": "no signal"
   },
   "scen": {
     "rules": "Rules",
@@ -1258,7 +1266,7 @@
       "w1": "One leg of the button → GPIO27 (physical pin 13).",
       "w2": "The other leg → GND (physical pin 14). No resistor needed: the built-in pull-up to 3.3 V is used.",
       "virtual": "Press the button on the virtual board with the mouse: the lesson sees the pin go LOW.",
-      "real": "This code prints every press and release until you stop it."
+      "real": "This code prints \"button pressed\" on every press until you stop it."
     },
     "led": {
       "title": "LED",

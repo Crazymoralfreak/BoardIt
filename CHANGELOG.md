@@ -7,7 +7,8 @@
 - "Can't see my board" network diagnostics and the "New board" first-boot setup.
 - Settings: language (Russian, English), theme and accent colour, interface scale
   (Ctrl + = / − / 0), tray, start with the system, one running copy, remembered window.
-- Updates, side-by-side views (split), command palette (Ctrl + K) and projects.
+- Updates, side-by-side views (split), command palette (Ctrl + K) and projects; tabs that do
+  not fit move into a "⋯" menu.
 - GPIO with strict safety: live header, logic analyzer, buses, wiring and code, scenarios,
   virtual board and lessons.
 - MCP server for agents, with risky actions confirmed in the window.

@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { errorOf } from "../api";
 import { useT } from "../i18n";
+import { useEscape } from "../ui/useEscape";
 
 interface Grant {
   token: string;
@@ -37,6 +38,7 @@ const PORT = 8766;
 /** Shared access and the phone remote: a short-lived link to a web panel in the local network. */
 export function ShareDialog({ onClose }: { onClose: () => void }) {
   const { t } = useT();
+  useEscape(onClose);
   const [st, setSt] = useState<Status | null>(null);
   const [mode, setMode] = useState<"view" | "control">("view");
   const [minutes, setMinutes] = useState(30);

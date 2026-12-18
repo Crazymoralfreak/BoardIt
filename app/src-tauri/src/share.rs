@@ -556,7 +556,7 @@ async fn handle(
                 allowed.push(b);
             }
             let r = if b == gpio::VIRTUAL {
-                gpio::virtual_call(&req)
+                gpio::virtual_call(&req).await
             } else {
                 match gpio::call(&state, b, req).await {
                     Ok(v) => v,

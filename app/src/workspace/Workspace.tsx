@@ -1,4 +1,5 @@
 import { useRef, useState, type DragEvent, type PointerEvent as RPointerEvent } from "react";
+import { OverflowRow } from "../ui/OverflowRow";
 import type { Profile } from "../api";
 import { VIRTUAL_PROFILE, type Session } from "../session";
 import { useT } from "../i18n";
@@ -200,21 +201,36 @@ function Pane(props: WorkspaceProps & { pane: PaneNode }) {
             </option>
           ))}
         </select>
-        <div className="seg pane-views">
-          {VIEWS.filter((v) => pane.profileId !== VIRTUAL_PROFILE || v.id === "gpio").map((v) => (
-            <button
-              key={v.id}
-              className={pane.view === v.id ? "on" : ""}
-              title={t(v.label)}
-              draggable={!!pane.profileId}
-              onDragStart={(e) => startDrag(e, { profileId: pane.profileId, view: v.id })}
-              onClick={() => props.onChoose(pane.id, pane.profileId, v.id)}
-            >
-              <span className="pane-view-icon">{v.icon}</span>
-              <span className="pane-view-label">{t(v.label)}</span>
-            </button>
-          ))}
-        </div>
+        <OverflowRow
+          className="seg pane-views"
+          grow
+          moreTitle={t("work.moreViews")}
+          items={VIEWS.filter((v) => pane.profileId !== VIRTUAL_PROFILE || v.id === "gpio").map(
+            (v) => ({
+              key: v.id,
+              active: pane.view === v.id,
+              onSelect: () => props.onChoose(pane.id, pane.profileId, v.id),
+              menu: (
+                <>
+                  <span className="pane-view-icon">{v.icon}</span>
+                  {t(v.label)}
+                </>
+              ),
+              node: (
+                <button
+                  className={pane.view === v.id ? "on" : ""}
+                  title={t(v.label)}
+                  draggable={!!pane.profileId}
+                  onDragStart={(e) => startDrag(e, { profileId: pane.profileId, view: v.id })}
+                  onClick={() => props.onChoose(pane.id, pane.profileId, v.id)}
+                >
+                  <span className="pane-view-icon">{v.icon}</span>
+                  <span className="pane-view-label">{t(v.label)}</span>
+                </button>
+              ),
+            }),
+          )}
+        />
         <span className="pane-tools">
           {session && (
             <span className="muted pane-info" title={session.info.address}>

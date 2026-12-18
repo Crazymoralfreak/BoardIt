@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useT } from "../i18n";
+import { useEscape } from "../ui/useEscape";
 
 /** The changelog in the language of the interface; markdown headings and lists only. */
 export function WhatsNew({ version, onClose }: { version: string; onClose: () => void }) {
   const { t } = useT();
+  useEscape(onClose);
   const [text, setText] = useState("");
   useEffect(() => {
     api

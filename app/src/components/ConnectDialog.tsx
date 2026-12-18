@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ConnectRequest } from "../api";
 import { useT } from "../i18n";
+import { useEscape } from "../ui/useEscape";
 
 export type DialogMode =
   { kind: "manual"; host?: string } | { kind: "password"; req: ConnectRequest; message: string };
@@ -19,6 +20,7 @@ export function ConnectDialog({
   onClose: () => void;
 }) {
   const { t } = useT();
+  useEscape(onClose);
   const base = mode.kind === "password" ? mode.req : undefined;
   const [host, setHost] = useState(base?.host ?? (mode.kind === "manual" ? (mode.host ?? "") : ""));
   const [user, setUser] = useState(base?.user ?? "");

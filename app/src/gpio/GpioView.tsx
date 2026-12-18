@@ -571,7 +571,10 @@ function fmtTime(s: number): string {
 function AnalyzerTab({ id, board }: { id: number; board: BoardGpio | null }) {
   const { t } = useT();
   const free = (board?.pins ?? []).filter((p) => !p.locked && p.mode !== "out" && p.mode !== "pwm");
-  const [pins, setPins] = useState<number[]>([17, 27, 22]);
+  const [wanted, setPins] = useState<number[]>([17, 27, 22]);
+  // Own outputs are not recorded (the helper does not watch them): only free inputs go.
+  const pins = wanted.filter((p) => free.some((f) => f.pin === p));
+  const ownOutputs = (board?.pins ?? []).some((p) => p.mode === "out" || p.mode === "pwm");
   const [ms, setMs] = useState(1000);
   const [cap, setCap] = useState<Capture | null>(null);
   const [busy, setBusy] = useState(false);
@@ -579,6 +582,16 @@ function AnalyzerTab({ id, board }: { id: number; board: BoardGpio | null }) {
   const [zoom, setZoom] = useState(1);
   const [cursor, setCursor] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(900);
+  // The traces fill the pane at zoom 1, however wide the pane is.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setRoom(Math.max(300, el.clientWidth - 2)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [cap]);
 
   const run = async () => {
     setBusy(true);
@@ -608,7 +621,7 @@ function AnalyzerTab({ id, board }: { id: number; board: BoardGpio | null }) {
 
   const t0 = cap?.events[0]?.[0] ?? 0;
   const spanNs = (cap?.ms ?? 1) * 1e6;
-  const W = 900 * zoom;
+  const W = room * zoom;
   const traces = cap
     ? Object.keys(cap.initial)
         .map(Number)
@@ -642,6 +655,7 @@ function AnalyzerTab({ id, board }: { id: number; board: BoardGpio | null }) {
           </label>
         ))}
       </div>
+      {ownOutputs && <div className="muted small">{t("gpio.an.ownHint")}</div>}
       <div className="row">
         <label className="small">
           {t("gpio.an.duration")}{" "}
@@ -683,7 +697,7 @@ function AnalyzerTab({ id, board }: { id: number; board: BoardGpio | null }) {
               </div>
             ))}
           </div>
-          <div className="gpio-trace-scroll">
+          <div className="gpio-trace-scroll" ref={scrollRef}>
             <svg
               ref={svgRef}
               width={W}

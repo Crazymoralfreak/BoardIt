@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { errorOf } from "../api";
 import { useT } from "../i18n";
+import { useEscape } from "../ui/useEscape";
 
 interface BundleFile {
   name: string;
@@ -12,6 +13,7 @@ interface BundleFile {
 /** Collect logs, diagnostics and board state, show them, save them as a zip. */
 export function SupportBundle({ onClose }: { onClose: () => void }) {
   const { t } = useT();
+  useEscape(onClose);
   const [files, setFiles] = useState<BundleFile[] | null>(null);
   const [open, setOpen] = useState(0);
   const [skip, setSkip] = useState<Set<string>>(new Set());

@@ -333,7 +333,7 @@ async fn gpio_call(
     request: boardit_gpio::protocol::Request,
 ) -> UiResult<serde_json::Value> {
     if id == gpio::VIRTUAL {
-        return Ok(gpio::virtual_call(&request));
+        return Ok(gpio::virtual_call(&request).await);
     }
     gpio::call(&state, id, request).await
 }

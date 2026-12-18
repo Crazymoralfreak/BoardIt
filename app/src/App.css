@@ -99,6 +99,15 @@ a {
   height: 100vh;
 }
 
+/* Names some views use, mapped onto the theme's colours. */
+:root {
+  --surface: var(--panel);
+  --surface-2: var(--hover);
+  --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
+  --danger: var(--bad);
+  --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+
 /* ---------- toolbar & tabs ---------- */
 
 .toolbar {
@@ -113,9 +122,23 @@ a {
 
 .tabs {
   display: flex;
+  align-items: center;
   gap: 4px;
-  overflow-x: auto;
+  flex: 1 1 0;
+}
+
+.tab-strip,
+.action-strip {
+  gap: 4px;
+}
+
+.toolbar .actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 1 auto;
   min-width: 0;
+  justify-content: flex-end;
 }
 
 .tab {
@@ -193,7 +216,8 @@ button.ghost {
 }
 
 input,
-select {
+select,
+textarea {
   font: inherit;
   padding: 5px 8px;
   border-radius: 6px;
@@ -586,6 +610,11 @@ tr.selected td {
 
 .row input {
   flex: 1;
+}
+
+.row input[type="checkbox"],
+.row input[type="radio"] {
+  flex: none;
 }
 
 .row.end {
@@ -991,10 +1020,8 @@ button.icon.on {
 }
 
 .pane-views {
-  overflow-x: auto;
   flex-shrink: 1;
   min-width: 0;
-  scrollbar-width: none;
 }
 
 .pane-views button {
@@ -1359,6 +1386,7 @@ button.link {
 .gpio-trace-scroll {
   overflow-x: auto;
   flex: 1;
+  min-width: 0;
 }
 
 .gpio-wave {
@@ -1692,6 +1720,18 @@ button.link {
   flex-direction: column;
   gap: 8px;
 }
+/* A plain field in a card: caption over a full-width input; buttons keep their size. */
+.sys-card > label:not(.check):not(.radio) {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sys-card > label > textarea {
+  resize: vertical;
+}
+.sys-card > button {
+  align-self: flex-start;
+}
 .sys-card h3 {
   margin: 0;
   font-size: 15px;
@@ -1900,6 +1940,13 @@ button.link {
 }
 .virtual-button {
   user-select: none;
+  touch-action: none;
+}
+.virtual-button:active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  transform: translateY(1px);
 }
 .virtual-out {
   display: inline-flex;
@@ -1908,6 +1955,11 @@ button.link {
   padding: 4px 8px;
   border: 1px solid var(--border);
   border-radius: 6px;
+}
+.virtual-servo {
+  width: 14px;
+  text-align: center;
+  color: var(--accent);
 }
 .virtual-led {
   width: 14px;
@@ -2481,4 +2533,89 @@ input.narrow {
   font-size: 12px;
   word-break: break-all;
   user-select: all;
+}
+
+/* ---------- rows that hide what does not fit under "⋯" ---------- */
+.ov-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  /* the invisible measuring copy must not widen the page */
+  overflow-x: clip;
+  overflow-clip-margin: 4px;
+}
+.ov-clip {
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+}
+.ov-items {
+  display: flex;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.ov-measure {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-wrap: nowrap;
+  width: max-content;
+  visibility: hidden;
+  pointer-events: none;
+  height: 0;
+  overflow: hidden;
+}
+.ov-more {
+  flex: none;
+}
+.ov-more-btn {
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+.ov-more-btn.on {
+  border-color: var(--accent);
+}
+.ov-count {
+  font-size: 11px;
+  opacity: 0.7;
+}
+.ov-menu {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  max-height: 70vh;
+  overflow: auto;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px #0005;
+}
+.ov-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-start;
+  text-align: left;
+  border-color: transparent;
+  background: transparent;
+  white-space: nowrap;
+  padding: 6px 10px;
+}
+.ov-menu button:hover {
+  background: var(--hover);
+}
+.ov-menu button.on {
+  font-weight: 600;
+}
+.ov-menu .pane-view-icon {
+  display: inline-block;
+  width: 1.3em;
+  text-align: center;
+  opacity: 0.8;
 }

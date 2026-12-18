@@ -159,7 +159,7 @@ async fn handle(app: &AppHandle, v: Value) -> Value {
                     Err(e) => return json!({"ok": false, "error": e.to_string()}),
                 };
             if board == gpio::VIRTUAL {
-                return gpio::virtual_call(&req);
+                return gpio::virtual_call(&req).await;
             }
             match gpio::call(&state, board, req).await {
                 Ok(v) => v,

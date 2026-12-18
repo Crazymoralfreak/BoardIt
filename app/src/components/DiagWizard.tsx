@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, errorOf, type DiagResult } from "../api";
 import { useT } from "../i18n";
+import { useEscape } from "../ui/useEscape";
 
 const MARK = { ok: "✓", warn: "!", fail: "✗", skip: "–" } as const;
 
@@ -15,6 +16,7 @@ export function DiagWizard({
   onUart?: () => void;
 }) {
   const { t } = useT();
+  useEscape(onClose);
   const [input, setInput] = useState(initial);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<DiagResult | null>(null);

@@ -3,10 +3,11 @@ import { errorOf } from "../api";
 import { useT } from "../i18n";
 import type { TKey } from "../i18n/translate";
 import { VIRTUAL_ID, type Session } from "../session";
-import { gpioApi, type Advice, type BoardGpio, type Part } from "../gpio/api";
+import { gpioApi, type Advice, type BoardGpio, type GpioRequest, type Part } from "../gpio/api";
 import { VirtualParts } from "../gpio/Scenarios";
 import { useBoardActions } from "../board/actions";
 import { boardApi } from "../board/api";
+import { useEscape } from "../ui/useEscape";
 
 type LessonId = "led" | "button" | "servo" | "temp";
 
@@ -21,17 +22,17 @@ const LESSONS: Lesson[] = [
   {
     id: "led",
     // 4 mA gives the classic 330 Ω the steps name: bright enough, gentle on the pin.
-    parts: [{ id: "led", kind: "led", pin: 17, name: "LED", currentMa: 4 }],
+    parts: [{ id: "led", kind: "led", pin: 17, name: "", currentMa: 4 }],
     wiring: ["lessons.led.w1", "lessons.led.w2", "lessons.led.w3"],
   },
   {
     id: "button",
-    parts: [{ id: "btn", kind: "button", pin: 27, name: "Button" }],
+    parts: [{ id: "btn", kind: "button", pin: 27, name: "" }],
     wiring: ["lessons.button.w1", "lessons.button.w2"],
   },
   {
     id: "servo",
-    parts: [{ id: "servo", kind: "servo", pin: 18, name: "Servo" }],
+    parts: [{ id: "servo", kind: "servo", pin: 18, name: "" }],
     wiring: ["lessons.servo.w1", "lessons.servo.w2", "lessons.servo.w3"],
   },
   {
@@ -45,7 +46,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Step 2: the same circuit on the board without hardware. */
 function VirtualTry({ lesson, onDone }: { lesson: Lesson; onDone: () => void }) {
-  const { t } = useT();
+  const { t, td } = useT();
   const [msg, setMsg] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
   const part = lesson.parts[0];
@@ -57,21 +58,19 @@ function VirtualTry({ lesson, onDone }: { lesson: Lesson; onDone: () => void }) 
     return () => void gpioApi.unlock(VIRTUAL_ID, false);
   }, [lesson.id, part.pin]);
 
-  // The button lesson passes when the pin is seen LOW (pressed).
-  useEffect(() => {
+  // The button lesson passes when the pin is seen LOW (pressed). It is read the moment
+  // the press reaches the board, so even a quick click counts.
+  const seePress = useCallback(async () => {
     if (lesson.id !== "button" || ok) return;
-    const timer = setInterval(async () => {
-      const r = await gpioApi
-        .call<{ state: BoardGpio }>(VIRTUAL_ID, { op: "state" })
-        .catch(() => null);
-      const st = r?.state?.pins.find((p) => p.pin === part.pin);
-      if (st?.level === 0) {
-        setOk(true);
-        setMsg(t("lessons.button.seen"));
-        onDone();
-      }
-    }, 120);
-    return () => clearInterval(timer);
+    const r = await gpioApi
+      .call<{ state: BoardGpio }>(VIRTUAL_ID, { op: "state" })
+      .catch(() => null);
+    const st = r?.state?.pins.find((p) => p.pin === part.pin);
+    if (st?.level === 0) {
+      setOk(true);
+      setMsg(t("lessons.button.seen"));
+      onDone();
+    }
   }, [lesson.id, ok, part.pin, onDone, t]);
 
   const check = async () => {
@@ -82,29 +81,26 @@ function VirtualTry({ lesson, onDone }: { lesson: Lesson; onDone: () => void }) 
     }
   };
 
+  // The helper answers {ok:false, error} rather than throwing: show that too.
+  const send = async (request: GpioRequest) => {
+    const r = await gpioApi.call(VIRTUAL_ID, request);
+    if (!r.ok) throw new Error(td(`gpio.err.${r.error ?? "failed"}`, undefined, r.error ?? ""));
+  };
+
   const act = async (what: string) => {
     setMsg(null);
     try {
       if (what === "on" || what === "off") {
-        await gpioApi.call(VIRTUAL_ID, {
-          op: "output",
-          pin: part.pin,
-          value: what === "on" ? 1 : 0,
-          timeout: 120,
-        });
+        await send({ op: "output", pin: part.pin, value: what === "on" ? 1 : 0, timeout: 120 });
       } else if (what === "blink") {
         for (let i = 0; i < 6; i++) {
-          await gpioApi.call(VIRTUAL_ID, {
-            op: "output",
-            pin: part.pin,
-            value: i % 2 ? 0 : 1,
-            timeout: 120,
-          });
+          await send({ op: "output", pin: part.pin, value: i % 2 ? 0 : 1, timeout: 120 });
           await sleep(300);
         }
       } else if (what.startsWith("servo")) {
-        const duty = Number(what.slice(5));
-        await gpioApi.call(VIRTUAL_ID, { op: "pwm", pin: part.pin, freq: 50, duty });
+        // PWM runs on an output: claim the pin LOW first, as the GPIO tab does.
+        await send({ op: "output", pin: part.pin, value: 0, timeout: 120 });
+        await send({ op: "pwm", pin: part.pin, freq: 50, duty: Number(what.slice(5)) });
       }
       await check();
     } catch (e) {
@@ -115,7 +111,7 @@ function VirtualTry({ lesson, onDone }: { lesson: Lesson; onDone: () => void }) 
   return (
     <div>
       <p>{t(`lessons.${lesson.id}.virtual` as TKey)}</p>
-      {lesson.id === "temp" ? null : <VirtualParts parts={lesson.parts} />}
+      {lesson.id === "temp" ? null : <VirtualParts parts={lesson.parts} onPress={seePress} />}
       <div className="row">
         {lesson.id === "led" && (
           <>
@@ -207,6 +203,7 @@ function RealRun({ lesson, session, code }: { lesson: Lesson; session: Session; 
 /** Beginner lessons: wire it, try it on the virtual board, then run it on yours. */
 export function Lessons({ sessions, onClose }: { sessions: Session[]; onClose: () => void }) {
   const { t, td } = useT();
+  useEscape(onClose);
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [step, setStep] = useState(0);
   const [advice, setAdvice] = useState<Advice[]>([]);

@@ -304,7 +304,22 @@ pub fn virtual_open(on_event: Channel<Value>) -> Value {
     })
 }
 
-pub fn virtual_call(req: &Request) -> Value {
+pub async fn virtual_call(req: &Request) -> Value {
+    // A capture records presses made while it runs, like the helper does.
+    if let Request::Capture { pins, ms } = req {
+        let ms = (*ms).clamp(10, 10_000);
+        virt()
+            .lock()
+            .expect("virtual board")
+            .board
+            .start_capture(pins);
+        tokio::time::sleep(Duration::from_millis(u64::from(ms))).await;
+        return virt()
+            .lock()
+            .expect("virtual board")
+            .board
+            .finish_capture(ms);
+    }
     let mut v = virt().lock().expect("virtual board");
     if req.drives() && !v.unlocked {
         return json!({"ok": false, "error": "locked_ui"});

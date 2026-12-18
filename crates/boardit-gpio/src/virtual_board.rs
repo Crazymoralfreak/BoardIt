@@ -28,6 +28,16 @@ pub struct VirtualBoard {
     parts: Vec<Part>,
     /// Events waiting to be read (`levels`), as the helper would send them.
     events: Vec<Value>,
+    /// A capture in progress: when it began, the watched pins, edges seen so far.
+    recording: Option<Recording>,
+}
+
+#[derive(Debug)]
+struct Recording {
+    started: std::time::Instant,
+    pins: Vec<u8>,
+    initial: serde_json::Map<String, Value>,
+    edges: Vec<(u64, u8, u8)>,
 }
 
 impl Default for VirtualBoard {
@@ -54,27 +64,38 @@ impl VirtualBoard {
             lines,
             parts: Vec::new(),
             events: Vec::new(),
+            recording: None,
         };
         board.set_parts(parts);
         board
     }
 
     pub fn set_parts(&mut self, parts: Vec<Part>) {
+        // A button to GND is read with the pull-up on, as gpiozero's Button does.
+        for p in &parts {
+            if p.kind == PartKind::Button
+                && let Some(l) = self.lines.get_mut(&p.pin)
+                && l.mode.is_none()
+            {
+                l.pull = "pu";
+            }
+        }
         self.parts = parts;
         self.settle();
     }
 
     /// Presses or releases a button (or any part that drives its line).
     pub fn press(&mut self, part_id: &str, down: bool) {
-        let pins: Vec<u8> = self
+        // A button shorts its line to GND; a motion sensor drives it high.
+        let pins: Vec<(u8, u8)> = self
             .parts
             .iter()
             .filter(|p| p.id == part_id)
-            .map(|p| p.pin)
+            .map(|p| (p.pin, u8::from(p.kind == PartKind::Pir)))
             .collect();
-        for pin in pins {
+        for (pin, active) in pins {
             if let Some(l) = self.lines.get_mut(&pin) {
-                l.external = down.then_some(0);
+                l.external = down.then_some(active);
             }
         }
         self.settle();
@@ -107,12 +128,55 @@ impl VirtualBoard {
             };
             if level != l.level {
                 changed.insert(pin.to_string(), level.into());
+                if let Some(r) = self.recording.as_mut()
+                    && r.pins.contains(pin)
+                {
+                    let ns = r.started.elapsed().as_nanos() as u64;
+                    r.edges.push((ns, *pin, level));
+                }
             }
             l.level = level;
         }
         if !changed.is_empty() {
             self.events.push(json!({"t": "levels", "v": changed}));
         }
+    }
+
+    /// Starts watching pins for edges, the way the helper's capture does.
+    pub fn start_capture(&mut self, pins: &[u8]) {
+        let watched: Vec<u8> = pins
+            .iter()
+            .copied()
+            .filter(|p| {
+                // Like the helper: the board's own outputs are not watched.
+                self.lines
+                    .get(p)
+                    .is_some_and(|l| !matches!(l.mode, Some("out") | Some("pwm")))
+            })
+            .collect();
+        let initial = watched
+            .iter()
+            .map(|p| (p.to_string(), self.lines[p].level.into()))
+            .collect();
+        self.recording = Some(Recording {
+            started: std::time::Instant::now(),
+            pins: watched,
+            initial,
+            edges: Vec::new(),
+        });
+    }
+
+    /// Ends the capture with the helper's reply.
+    pub fn finish_capture(&mut self, ms: u32) -> Value {
+        let r = self.recording.take().unwrap_or(Recording {
+            started: std::time::Instant::now(),
+            pins: Vec::new(),
+            initial: Default::default(),
+            edges: Vec::new(),
+        });
+        let events: Vec<Value> = r.edges.iter().map(|(t, p, l)| json!([t, p, l])).collect();
+        let t0 = r.edges.first().map(|e| e.0).unwrap_or(0);
+        json!({"ok": true, "start": 0, "ms": ms, "initial": r.initial, "events": events, "truncated": false, "t0": t0})
     }
 
     pub fn take_events(&mut self) -> Vec<Value> {
@@ -214,11 +278,9 @@ impl VirtualBoard {
             }
             Request::Extend { .. } => json!({"ok": true}),
             Request::Capture { pins, ms } => {
-                let initial: serde_json::Map<String, Value> = pins
-                    .iter()
-                    .filter_map(|p| self.lines.get(p).map(|l| (p.to_string(), l.level.into())))
-                    .collect();
-                json!({"ok": true, "start": 0, "ms": ms, "initial": initial, "events": [], "truncated": false, "t0": 0})
+                // An instant capture; `start_capture` + `finish_capture` record over time.
+                self.start_capture(pins);
+                self.finish_capture(*ms)
             }
             Request::I2cScan { .. } => json!({"ok": true, "found": [0x76]}),
             Request::Buses => {
@@ -305,6 +367,48 @@ mod tests {
         );
         b.press("btn", false);
         assert_eq!(b.take_events()[0]["v"]["27"], 1);
+    }
+
+    #[test]
+    fn a_wired_button_works_without_setting_a_pull() {
+        // GPIO27 is pulled down at power-on; wiring a button pulls it up like gpiozero does.
+        let mut b = VirtualBoard::new(parts());
+        b.take_events();
+        b.press("btn", true);
+        assert_eq!(b.take_events()[0]["v"]["27"], 0);
+        b.press("btn", false);
+        assert_eq!(b.take_events()[0]["v"]["27"], 1);
+    }
+
+    #[test]
+    fn a_capture_records_button_presses() {
+        let mut b = VirtualBoard::new(parts());
+        b.start_capture(&[27, 17]);
+        b.press("btn", true);
+        b.press("btn", false);
+        let r = b.finish_capture(1000);
+        let ev = r["events"].as_array().unwrap();
+        assert_eq!(ev.len(), 2);
+        assert_eq!(ev[0][1], 27);
+        assert_eq!(ev[0][2], 0);
+        assert_eq!(ev[1][2], 1);
+        assert_eq!(r["initial"]["27"], 1);
+    }
+
+    #[test]
+    fn a_motion_sensor_drives_its_line_high() {
+        let mut b = VirtualBoard::new(vec![Part {
+            id: "pir".into(),
+            kind: PartKind::Pir,
+            pin: 22,
+            name: String::new(),
+            forward_v: None,
+            current_ma: None,
+            supply_v: None,
+        }]);
+        b.take_events();
+        b.press("pir", true);
+        assert_eq!(b.take_events()[0]["v"]["22"], 1);
     }
 
     #[test]

@@ -45,6 +45,7 @@ import { SupportBundle } from "./components/SupportBundle";
 import { Lessons } from "./components/Lessons";
 import { ProjectsDialog } from "./components/ProjectsMenu";
 import { WallView } from "./components/WallView";
+import { OverflowRow } from "./ui/OverflowRow";
 import { ShareDialog } from "./components/ShareDialog";
 import { CastPlayer } from "./components/CastPlayer";
 import { loadProjects, type Project } from "./projects";
@@ -220,10 +221,10 @@ function Main({
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const inTerminal = (e.target as HTMLElement | null)?.closest?.(".xterm") != null;
-      const k = e.key.toLowerCase();
+      // Physical keys, so the shortcuts work in any keyboard layout (e.g. Russian).
       if (
-        (k === "k" && !e.shiftKey && !inTerminal) ||
-        (k === "p" && e.shiftKey) ||
+        (e.code === "KeyK" && !e.shiftKey && !inTerminal) ||
+        (e.code === "KeyP" && e.shiftKey) ||
         (e.code === "KeyK" && e.shiftKey)
       ) {
         e.preventDefault();
@@ -239,7 +240,7 @@ function Main({
         }
         return;
       }
-      if (e.key === "," && !inTerminal) {
+      if ((e.code === "Comma" || e.key === ",") && !inTerminal) {
         e.preventDefault();
         setActive((a) => (a === "settings" ? "home" : "settings"));
         return;
@@ -362,6 +363,15 @@ function Main({
     showBoardRef.current = showBoard;
   });
 
+  // The virtual board is named by BoardIt, so its name follows the language.
+  const virtualTitle = t("virtual.title");
+  useEffect(() => {
+    const v = sessions.get(VIRTUAL_PROFILE);
+    if (!v || v.info.title === virtualTitle) return;
+    v.info = { ...v.info, title: virtualTitle };
+    Promise.resolve().then(() => setSessions((cur) => new Map(cur)));
+  }, [sessions, virtualTitle]);
+
   const openVirtual = () => {
     const s = sessions.get(VIRTUAL_PROFILE) ?? Session.virtual(t("virtual.title"));
     setSessions((cur) => new Map(cur).set(VIRTUAL_PROFILE, s));
@@ -375,8 +385,10 @@ function Main({
   };
 
   /** A pane switches board or view; a (board, view) pair is shown in one pane only. */
-  const choose = (paneId: string, profileId: string, view: string) =>
+  const choose = (paneId: string, profileId: string, wanted: string) =>
     setLayout((root) => {
+      // The virtual board has only the GPIO view.
+      const view = profileId === VIRTUAL_PROFILE ? "gpio" : wanted;
       if (!root) return root;
       const current = findPane(root, paneId);
       const other = profileId ? paneShowing(root, profileId, view) : undefined;
@@ -624,6 +636,9 @@ function Main({
             },
           }))
         : []),
+      { id: "wall", group: g.app, title: t("wall.title"), run: () => setActive("wall") },
+      { id: "share", group: g.app, title: t("share.button"), run: () => setShareOpen(true) },
+      { id: "cast", group: g.app, title: t("cast.player"), run: () => setCastOpen(true) },
       { id: "lessons", group: g.app, title: t("lessons.title"), run: () => setLessons(true) },
       { id: "uart", group: g.app, title: t("uart.open"), run: () => setUart(true) },
       { id: "support", group: g.app, title: t("support.make"), run: () => setSupport(true) },
@@ -739,49 +754,89 @@ function Main({
           >
             {t("app.home")}
           </button>
-          {[...sessions.values()].map((session) => (
-            <button
-              key={session.info.id}
-              className={`tab ${
-                active === "work" && findPane(layout, focused)?.profileId === session.info.profileId
-                  ? "on"
-                  : ""
-              }`}
-              draggable
-              title={t("work.dragHint")}
-              onDragStart={(e) => startDrag(e, { profileId: session.info.profileId, view: "term" })}
-              onClick={() => showBoard(session.info.profileId)}
-            >
-              <span className={`dot ${session.state === "open" ? "ok" : "off"}`} />
-              {session.info.title}
-              <span
-                className="close"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void closeSession(session);
-                }}
-              >
-                ×
-              </span>
-            </button>
-          ))}
+          <OverflowRow
+            className="tab-strip"
+            grow
+            moreTitle={t("app.moreBoards")}
+            items={[...sessions.values()].map((session) => {
+              const on =
+                active === "work" &&
+                findPane(layout, focused)?.profileId === session.info.profileId;
+              const dot = <span className={`dot ${session.state === "open" ? "ok" : "off"}`} />;
+              return {
+                key: String(session.info.id),
+                active: on,
+                onSelect: () => showBoard(session.info.profileId),
+                menu: (
+                  <>
+                    {dot}
+                    {session.info.title}
+                  </>
+                ),
+                node: (
+                  <button
+                    className={`tab ${on ? "on" : ""}`}
+                    draggable
+                    title={t("work.dragHint")}
+                    onDragStart={(e) =>
+                      startDrag(e, { profileId: session.info.profileId, view: "term" })
+                    }
+                    onClick={() => showBoard(session.info.profileId)}
+                  >
+                    {dot}
+                    {session.info.title}
+                    <span
+                      className="close"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void closeSession(session);
+                      }}
+                    >
+                      ×
+                    </span>
+                  </button>
+                ),
+              };
+            })}
+          />
         </div>
         <div className="actions">
-          <button
-            className={active === "wall" ? "on" : ""}
-            onClick={() => setActive(active === "wall" ? "home" : "wall")}
-            title={t("wall.hint")}
-          >
-            ▦ {t("wall.title")}
-          </button>
-          <button onClick={() => setShareOpen(true)} title={t("share.hint")}>
-            ⇄ {t("share.button")}
-          </button>
-          <button onClick={() => setProjectsOpen(true)} title={t("projects.hint")}>
-            ▤ {project ? project.name : t("projects.title")}
-          </button>
-          <button onClick={() => setDiag("")}>{t("home.cantSee")}</button>
-          <button onClick={() => setWizard(true)}>{t("home.newBoard")}</button>
+          <OverflowRow
+            className="action-strip"
+            moreTitle={t("app.moreActions")}
+            items={[
+              {
+                key: "wall",
+                active: active === "wall",
+                onSelect: () => setActive(active === "wall" ? "home" : "wall"),
+                label: `▦ ${t("wall.title")}`,
+                title: t("wall.hint"),
+              },
+              {
+                key: "share",
+                onSelect: () => setShareOpen(true),
+                label: `⇄ ${t("share.button")}`,
+                title: t("share.hint"),
+              },
+              {
+                key: "projects",
+                onSelect: () => setProjectsOpen(true),
+                label: `▤ ${project ? project.name : t("projects.title")}`,
+                title: t("projects.hint"),
+              },
+              { key: "diag", onSelect: () => setDiag(""), label: t("home.cantSee") },
+              { key: "new", onSelect: () => setWizard(true), label: t("home.newBoard") },
+            ].map((a) => ({
+              key: a.key,
+              onSelect: a.onSelect,
+              menu: a.label,
+              node: (
+                <button className={a.active ? "on" : ""} title={a.title} onClick={a.onSelect}>
+                  {a.label}
+                </button>
+              ),
+            }))}
+          />
           <button
             className={`icon ${active === "settings" ? "on" : ""}`}
             title={t("app.settings")}

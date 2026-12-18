@@ -35,7 +35,13 @@ export function parse(text: string): Cast {
   if (head.version !== 2) throw new Error("not an asciicast v2 file");
   const events: [number, string][] = [];
   for (const l of lines.slice(1)) {
-    const e = JSON.parse(l) as [number, string, string];
+    // A recording cut short (the app closed mid-write) ends with a broken line: skip it.
+    let e: [number, string, string];
+    try {
+      e = JSON.parse(l) as [number, string, string];
+    } catch {
+      continue;
+    }
     if (Array.isArray(e) && e[1] === "o" && typeof e[2] === "string")
       events.push([Number(e[0]), e[2]]);
   }
