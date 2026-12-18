@@ -210,6 +210,12 @@ pub fn quit(app: &AppHandle) {
 
 /// Puts the effects of a settings change into place.
 pub fn apply(app: &AppHandle, old: &Settings, new: &Settings) {
+    if old.integrations != new.integrations {
+        crate::integrations::apply(app, &new.integrations);
+    }
+    if old.gpio_api != new.gpio_api || old.gpio_api_port != new.gpio_api_port {
+        crate::gpio_api::apply(app, new.gpio_api, new.gpio_api_port);
+    }
     if old.ui_scale != new.ui_scale {
         window::apply_zoom(app, new.ui_scale);
     }
@@ -264,4 +270,23 @@ pub fn second_instance(app: &AppHandle, arguments: &[String]) {
         return;
     }
     window::show_main(app);
+}
+
+/// A named document of the interface (layout, snippets, projects, wiring, notes).
+#[tauri::command]
+pub fn doc_get(state: State<'_, AppState>, name: String) -> serde_json::Value {
+    boardit_core::docs::load(&state.data_dir, &name)
+}
+
+#[tauri::command]
+pub fn doc_set(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    name: String,
+    value: serde_json::Value,
+) -> UiResult<()> {
+    boardit_core::docs::save(&state.data_dir, &name, &value)
+        .map_err(|e| UiError::new("docs", e))?;
+    let _ = app.emit("doc:changed", &name);
+    Ok(())
 }

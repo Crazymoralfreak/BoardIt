@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
+import { TextFileEditor } from "./TextFileEditor";
 import { downloadDir, join as joinLocal } from "@tauri-apps/api/path";
 import { api, errorOf, formatBytes, type FileEntry } from "../api";
 import type { Session } from "../session";
 import { useT } from "../i18n";
+import { useFileDrop } from "../drop";
 
 function parent(path: string): string {
   const t = path.replace(/\/+$/, "");
@@ -16,18 +18,20 @@ function join(dir: string, name: string): string {
 }
 
 /** Small in-app text prompt (window.prompt shows a browser-style "localhost" title). */
-function NamePrompt({
+export function NamePrompt({
   title,
   initial,
   onDone,
+  allowSlash = false,
 }: {
   title: string;
   initial: string;
   onDone: (value: string | null) => void;
+  allowSlash?: boolean;
 }) {
   const { t } = useT();
   const [value, setValue] = useState(initial);
-  const ok = value.trim() !== "" && !value.includes("/");
+  const ok = value.trim() !== "" && (allowSlash || !value.includes("/"));
   return (
     <div className="modal-backdrop" onClick={() => onDone(null)}>
       <form
@@ -68,6 +72,7 @@ export function FilesView({ session }: { session: Session }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const [prompt, setPrompt] = useState<{
     title: string;
     initial: string;
@@ -122,17 +127,23 @@ export function FilesView({ session }: { session: Session }) {
     );
   };
 
-  const upload = async () => {
+  const uploadPaths = async (locals: string[]) => {
     if (!dir) return;
-    const picked = await open({ multiple: true, directory: false });
-    if (!picked) return;
-    for (const local of Array.isArray(picked) ? picked : [picked]) {
+    for (const local of locals) {
       const name = baseName(local);
       await run(t("files.uploading", { name }), (p) =>
         api.upload(id, local, join(dir, name), (x) => p(x.done, x.total)),
       );
     }
   };
+
+  const upload = async () => {
+    const picked = await open({ multiple: true, directory: false });
+    if (picked) await uploadPaths(Array.isArray(picked) ? picked : [picked]);
+  };
+
+  const box = useRef<HTMLDivElement>(null);
+  useFileDrop(box, (paths) => void uploadPaths(paths), !!dir);
 
   const mkdir = () => {
     if (!dir) return;
@@ -167,7 +178,7 @@ export function FilesView({ session }: { session: Session }) {
   };
 
   return (
-    <div className="files">
+    <div className="files" ref={box}>
       {prompt && (
         <NamePrompt
           title={prompt.title}
@@ -232,6 +243,11 @@ export function FilesView({ session }: { session: Session }) {
                 <td>{f.modified ? new Date(f.modified * 1000).toLocaleString() : ""}</td>
                 <td className="mono">{f.mode}</td>
                 <td className="row-actions">
+                  {!f.is_dir && f.size <= 2 * 1024 * 1024 && (
+                    <button onClick={() => setEditing(f.path)} title={t("editor.open")}>
+                      ✍
+                    </button>
+                  )}
                   {!f.is_dir && (
                     <button onClick={() => download(f)} title={t("files.download")}>
                       ⬇
@@ -248,6 +264,16 @@ export function FilesView({ session }: { session: Session }) {
             ))}
           </tbody>
         </table>
+        {editing && (
+          <TextFileEditor
+            id={id}
+            path={editing}
+            onClose={() => {
+              setEditing(null);
+              if (dir) void load(dir);
+            }}
+          />
+        )}
         {dir && entries.length === 0 && !error && <p className="empty">{t("files.empty")}</p>}
       </div>
     </div>

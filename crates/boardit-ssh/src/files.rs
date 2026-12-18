@@ -144,6 +144,50 @@ pub async fn upload(
     Ok(done)
 }
 
+/// Largest file the text editor opens.
+pub const MAX_TEXT: u64 = 2 * 1024 * 1024;
+
+/// Read a small text file. Err `too_big` / `not_text` keep the editor from opening binaries.
+pub async fn read_text(sftp: &SftpSession, path: &str) -> Result<String, SshError> {
+    let size = sftp
+        .metadata(path)
+        .await
+        .map_err(sftp_err)?
+        .size
+        .unwrap_or(0);
+    if size > MAX_TEXT {
+        return Err(SshError::Sftp(format!("too_big:{size}")));
+    }
+    let mut f = sftp.open(path).await.map_err(sftp_err)?;
+    let mut buf = Vec::with_capacity(size as usize);
+    f.read_to_end(&mut buf).await.map_err(sftp_err)?;
+    if buf.contains(&0) {
+        return Err(SshError::Sftp("not_text".into()));
+    }
+    String::from_utf8(buf).map_err(|_| SshError::Sftp("not_text".into()))
+}
+
+/// Replace a file with `text`, through a temporary file in the same folder, so a dropped
+/// connection never leaves half a file. The file keeps its permissions.
+pub async fn write_text(sftp: &SftpSession, path: &str, text: &str) -> Result<(), SshError> {
+    let perm = sftp.metadata(path).await.ok().and_then(|m| m.permissions);
+    let tmp = format!("{}.boardit-{}", path, std::process::id());
+    let mut f = sftp.create(&tmp).await.map_err(sftp_err)?;
+    f.write_all(text.as_bytes()).await.map_err(sftp_err)?;
+    f.shutdown().await.map_err(sftp_err)?;
+    drop(f);
+    if let Some(p) = perm {
+        let mut attrs = russh_sftp::protocol::FileAttributes::empty();
+        attrs.permissions = Some(p);
+        let _ = sftp.set_metadata(&tmp, attrs).await;
+    }
+    // SFTP rename does not replace: remove the old file first.
+    if perm.is_some() {
+        sftp.remove_file(path).await.map_err(sftp_err)?;
+    }
+    sftp.rename(&tmp, path).await.map_err(sftp_err)
+}
+
 pub async fn mkdir(sftp: &SftpSession, path: &str) -> Result<(), SshError> {
     sftp.create_dir(path).await.map_err(sftp_err)
 }

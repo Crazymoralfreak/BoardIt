@@ -21,9 +21,23 @@ use crate::error::{UiError, UiResult};
 
 pub struct Conn {
     pub(crate) session: Session,
-    writer: ShellWriter,
+    pub(crate) writer: ShellWriter,
+    /// Terminal output for people watching a shared link.
+    pub(crate) tap: tokio::sync::broadcast::Sender<String>,
+    /// The last part of the terminal output, for a viewer who joins late.
+    pub(crate) scroll: std::sync::Mutex<String>,
     sftp: Mutex<Option<Arc<SftpSession>>>,
     pub(crate) desktop: Mutex<Option<crate::desktop::Bridge>>,
+    pub(crate) gpio: Mutex<Option<Arc<crate::gpio::Link>>>,
+    pub(crate) tasks: crate::board::Tasks,
+    /// The user closed it, or rebooted the board: no "board dropped off" alert.
+    pub(crate) closing: std::sync::atomic::AtomicBool,
+    /// Profile id or host: picks the tmux session number of the next terminal.
+    board_key: String,
+    /// The tmux session the terminal runs in, when terminals use tmux.
+    pub(crate) tmux: Option<String>,
+    pub(crate) title: String,
+    pub(crate) profile_id: String,
 }
 
 #[derive(Default)]
@@ -40,6 +54,29 @@ impl Conns {
             .get(&id)
             .cloned()
             .ok_or_else(|| UiError::new("closed", "соединение закрыто"))
+    }
+
+    /// Every open connection: id, board name, profile id.
+    pub(crate) async fn list(&self) -> Vec<(u64, String, String)> {
+        let mut v: Vec<_> = self
+            .map
+            .lock()
+            .await
+            .iter()
+            .map(|(id, c)| (*id, c.title.clone(), c.profile_id.clone()))
+            .collect();
+        v.sort_by_key(|x| x.0);
+        v
+    }
+
+    /// Open connections to the same board.
+    pub(crate) async fn count_for(&self, key: &str) -> usize {
+        self.map
+            .lock()
+            .await
+            .values()
+            .filter(|c| c.board_key == key)
+            .count()
     }
 }
 
@@ -159,8 +196,21 @@ pub async fn connect(
         key_installed = true;
     }
 
+    // A tmux session per terminal of this board: boardit-1 for the first one, and so
+    // on, so reconnecting after a drop or a restart of BoardIt returns to the same one.
+    let board_key = req
+        .profile_id
+        .clone()
+        .unwrap_or_else(|| target.host.clone());
+    let tmux_name = if boardit_core::settings::Settings::load(&state.data_dir).terminal_tmux {
+        let n = state.conns.count_for(&board_key).await + 1;
+        Some(format!("boardit-{n}"))
+    } else {
+        None
+    };
+    let tmux_cmd = tmux_name.as_deref().map(boardit_ssh::tmux_command);
     let shell = session
-        .open_shell(req.cols.max(20), req.rows.max(5))
+        .open_shell(req.cols.max(20), req.rows.max(5), tmux_cmd.as_deref())
         .await?;
     let (mut reader, writer) = shell.split();
     let address = session.addr.ip().to_string();
@@ -198,19 +248,46 @@ pub async fn connect(
     let conn = Arc::new(Conn {
         session,
         writer,
+        tap: tokio::sync::broadcast::channel(256).0,
+        scroll: Default::default(),
         sftp: Mutex::new(None),
         desktop: Mutex::new(None),
+        gpio: Mutex::new(None),
+        tasks: Default::default(),
+        closing: Default::default(),
+        board_key,
+        tmux: tmux_name,
+        title: profile_id.1.clone(),
+        profile_id: profile_id.0.clone(),
     });
     let id = state.conns.next.fetch_add(1, Ordering::Relaxed) + 1;
     state.conns.map.lock().await.insert(id, conn.clone());
 
+    let tapped = conn.clone();
     tokio::spawn(async move {
         let mut carry = Utf8Carry::default();
         loop {
             match reader.next().await {
                 ShellEvent::Output(bytes) => {
                     let data = carry.push(&bytes);
-                    if !data.is_empty() && on_term.send(TermEvent::Data { data }).is_err() {
+                    if data.is_empty() {
+                        continue;
+                    }
+                    if tapped.tap.receiver_count() > 0 {
+                        let _ = tapped.tap.send(data.clone());
+                    }
+                    {
+                        let mut sc = tapped.scroll.lock().expect("scroll");
+                        sc.push_str(&data);
+                        if sc.len() > 65_536 {
+                            let mut cut = sc.len() - 65_536;
+                            while !sc.is_char_boundary(cut) {
+                                cut += 1;
+                            }
+                            sc.drain(..cut);
+                        }
+                    }
+                    if on_term.send(TermEvent::Data { data }).is_err() {
                         break;
                     }
                 }
@@ -253,7 +330,10 @@ pub async fn resize(state: &AppState, id: u64, cols: u32, rows: u32) -> UiResult
 
 pub async fn disconnect(state: &AppState, id: u64) {
     if let Some(c) = state.conns.map.lock().await.remove(&id) {
+        c.closing.store(true, Ordering::Relaxed);
         crate::desktop::stop(&c).await;
+        crate::gpio::stop(&c).await;
+        c.tasks.stop_all().await;
         c.writer.close().await;
         c.session.close().await;
     }
@@ -265,7 +345,7 @@ pub async fn telemetry(state: &AppState, id: u64) -> UiResult<boardit_telemetry:
     Ok(boardit_telemetry::parse(&out.stdout))
 }
 
-async fn sftp(state: &AppState, id: u64) -> UiResult<Arc<SftpSession>> {
+pub(crate) async fn sftp(state: &AppState, id: u64) -> UiResult<Arc<SftpSession>> {
     let c = state.conns.get(id).await?;
     let mut slot = c.sftp.lock().await;
     if let Some(s) = slot.as_ref() {
@@ -321,6 +401,19 @@ pub async fn files_download(
     .await?)
 }
 
+pub async fn files_read_text(state: &AppState, id: u64, path: String) -> UiResult<String> {
+    Ok(files::read_text(&*sftp(state, id).await?, &path).await?)
+}
+
+pub async fn files_write_text(
+    state: &AppState,
+    id: u64,
+    path: String,
+    text: String,
+) -> UiResult<()> {
+    Ok(files::write_text(&*sftp(state, id).await?, &path, &text).await?)
+}
+
 pub async fn files_upload(
     state: &AppState,
     id: u64,
@@ -347,6 +440,25 @@ pub async fn files_remove(state: &AppState, id: u64, path: String) -> UiResult<(
 
 pub async fn files_rename(state: &AppState, id: u64, from: String, to: String) -> UiResult<()> {
     Ok(files::rename(&*sftp(state, id).await?, &from, &to).await?)
+}
+
+/// A folder on the board to put dropped files in: the terminal's current folder
+/// (known when it runs in tmux; home otherwise) or the desktop folder.
+pub async fn drop_dir(state: &AppState, id: u64, kind: &str) -> UiResult<String> {
+    let c = state.conns.get(id).await?;
+    let cmd = match (kind, &c.tmux) {
+        ("cwd", Some(t)) => format!(
+            "tmux display-message -p -t {t} '#{{pane_current_path}}' 2>/dev/null || printf '%s\\n' \"$HOME\""
+        ),
+        ("desktop", _) => "d=$(xdg-user-dir DESKTOP 2>/dev/null); [ -d \"$d\" ] || d=\"$HOME/Desktop\"; mkdir -p \"$d\" && printf '%s\\n' \"$d\"".into(),
+        _ => "printf '%s\\n' \"$HOME\"".into(),
+    };
+    let out = c.session.exec(&cmd).await?;
+    let dir = out.stdout.lines().next().unwrap_or("").trim().to_owned();
+    if dir.is_empty() {
+        return Err(UiError::new("failed", "не удалось узнать папку на плате"));
+    }
+    Ok(dir)
 }
 
 #[cfg(test)]

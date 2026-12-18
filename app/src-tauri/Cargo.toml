@@ -18,11 +18,15 @@ tauri-build = { version = "2", features = [] }
 boardit-core.workspace = true
 boardit-diag.workspace = true
 boardit-discovery.workspace = true
+boardit-gpio.workspace = true
+boardit-mcp.workspace = true
 boardit-provision.workspace = true
+boardit-recipes.workspace = true
 boardit-ssh.workspace = true
 boardit-telemetry.workspace = true
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 rand = "0.10"
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
@@ -34,6 +38,15 @@ sys-locale = "0.3"
 tokio.workspace = true
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 tracing.workspace = true
+tauri-plugin-updater = "2"
+tauri-plugin-notification = "2"
+notify = "8"
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+toml = { version = "1.2.3", default-features = false, features = ["std", "serde", "parse"] }
+rumqttc = { version = "0.25.1", default-features = false }
+keyring = "4.2.0"
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "http2"] }
+serialport = { version = "4.10.1", default-features = false }
 
 [lints]
 workspace = true

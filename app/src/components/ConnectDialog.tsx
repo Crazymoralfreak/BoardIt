@@ -3,7 +3,7 @@ import type { ConnectRequest } from "../api";
 import { useT } from "../i18n";
 
 export type DialogMode =
-  { kind: "manual" } | { kind: "password"; req: ConnectRequest; message: string };
+  { kind: "manual"; host?: string } | { kind: "password"; req: ConnectRequest; message: string };
 
 /**
  * Manual connect (host/user/port) and the one-time password prompt shown when no key
@@ -20,7 +20,7 @@ export function ConnectDialog({
 }) {
   const { t } = useT();
   const base = mode.kind === "password" ? mode.req : undefined;
-  const [host, setHost] = useState(base?.host ?? "");
+  const [host, setHost] = useState(base?.host ?? (mode.kind === "manual" ? (mode.host ?? "") : ""));
   const [user, setUser] = useState(base?.user ?? "");
   const [port, setPort] = useState(String(base?.port ?? 22));
   const [password, setPassword] = useState("");

@@ -21,6 +21,9 @@ pub fn configure_bootfs(
     settings.validate()?;
     let fs = bootfs::detect(dir)?;
     bootfs::write(dir, &firstboot::render(fs.format, settings))?;
+    if settings.usb_gadget {
+        bootfs::enable_usb_gadget(dir)?;
+    }
     Ok(bootfs::detect(dir)?)
 }
 

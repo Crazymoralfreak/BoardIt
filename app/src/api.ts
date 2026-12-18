@@ -73,6 +73,68 @@ export interface Settings {
   windowX: number;
   windowY: number;
   windowMaximized: boolean;
+  agents: AgentSettings;
+  alerts: AlertSettings;
+  assistant: AssistantSettings;
+  terminalTmux: boolean;
+  gpioApi: boolean;
+  gpioApiPort: number;
+  integrations: {
+    mqtt: {
+      enabled: boolean;
+      host: string;
+      port: number;
+      user: string;
+      prefix: string;
+      discovery: boolean;
+    };
+    telegram: { enabled: boolean; chatId: string; alerts: boolean; allowReboot: boolean };
+  };
+}
+
+export interface AssistantSettings {
+  baseUrl: string;
+  model: string;
+}
+
+export interface AgentSettings {
+  enabled: boolean;
+  /** Profile ids an agent may use; empty: every saved board. */
+  boards: string[];
+  allowCommands: boolean;
+  allowFileWrite: boolean;
+  allowGpioWrite: boolean;
+}
+
+export interface AgentLogEntry {
+  atMs: number;
+  client: string;
+  tool: string;
+  board: string;
+  outcome: "ok" | "error" | "denied" | "off";
+  detail: string;
+}
+
+export interface AgentAsk {
+  id: number;
+  client: string;
+  tool: string;
+  board: string;
+  summary: string;
+  timeoutS: number;
+}
+
+export type UpdateState =
+  "idle" | "checking" | "upToDate" | "available" | "downloading" | "installing" | "failed";
+
+export interface UpdateStatus {
+  state: UpdateState;
+  version: string | null;
+  notes: string | null;
+  downloaded: number;
+  total: number;
+  portable: boolean;
+  error: string | null;
 }
 
 export type DiscEvent =
@@ -81,6 +143,24 @@ export type DiscEvent =
   | { kind: "scanDone" };
 
 export type TermEvent = { kind: "data"; data: string } | { kind: "exit"; code: number | null };
+
+export interface AlertSettings {
+  enabled: boolean;
+  tempC: number;
+  underVoltage: boolean;
+  offline: boolean;
+}
+
+/** One telemetry history point (unix seconds). */
+export interface Sample {
+  t: number;
+  temp?: number;
+  cpu?: number;
+  mem?: number;
+  freq?: number;
+  uv?: boolean;
+  thr?: boolean;
+}
 
 export interface ConnectRequest {
   profileId?: string;
@@ -216,6 +296,7 @@ export interface BoardSettings {
   wifi: { ssid: string; password: string; hidden: boolean; country: string } | null;
   timezone: string | null;
   keymap: string | null;
+  usb_gadget: boolean;
 }
 
 function channel<T>(on: (v: T) => void): Channel<T> {
@@ -226,12 +307,30 @@ function channel<T>(on: (v: T) => void): Channel<T> {
 
 export const api = {
   appInfo: () => invoke<AppInfo>("app_info"),
+  history: (profileId: string, seconds: number, points: number) =>
+    invoke<Sample[]>("history", { profileId, seconds, points }),
+  /** Save bytes made in the page to a file the user picked. */
+  localWrite: (path: string, data: Uint8Array) =>
+    invoke<void>("local_write", data, { headers: { "x-path": encodeURIComponent(path) } }),
+  localRead: (path: string) =>
+    invoke<ArrayBuffer>("local_read", { path }).then((b) => new Uint8Array(b)),
   settingsGet: () => invoke<Settings>("settings_get"),
   settingsSet: (settings: Settings) => invoke<Settings>("settings_set", { settings }),
   zoomStep: (direction: -1 | 0 | 1) => invoke<number>("zoom_step", { direction }),
   changelog: () => invoke<string>("changelog"),
   revealLogs: () => invoke<void>("reveal_logs"),
   revealData: () => invoke<void>("reveal_data"),
+  docGet: <T>(name: string) => invoke<T | null>("doc_get", { name }),
+  docSet: (name: string, value: unknown) => invoke<void>("doc_set", { name, value }),
+  saveText: (path: string, text: string) => invoke<void>("save_text", { path, text }),
+  agentAnswer: (id: number, allowed: boolean) => invoke<void>("agent_answer", { id, allowed }),
+  agentJournal: (limit?: number) => invoke<AgentLogEntry[]>("agent_journal", { limit }),
+  agentJournalClear: () => invoke<void>("agent_journal_clear"),
+  agentClientConfig: () => invoke<string>("agent_client_config"),
+  updateStatus: () => invoke<UpdateStatus>("update_status"),
+  updateCheck: () => invoke<void>("update_check"),
+  updateInstall: () => invoke<void>("update_install"),
+  updateSkip: (version: string) => invoke<void>("update_skip", { version }),
   discoveryStart: (on: (e: DiscEvent) => void) =>
     invoke<void>("discovery_start", { onEvent: channel(on) }),
   rescan: () => invoke<void>("discovery_rescan"),
@@ -244,13 +343,17 @@ export const api = {
   termResize: (id: number, cols: number, rows: number) =>
     invoke<void>("term_resize", { id, cols, rows }),
   disconnect: (id: number) => invoke<void>("disconnect", { id }),
-  desktopStart: (id: number) => invoke<{ url: string }>("desktop_start", { id }),
+  desktopStart: (id: number, output?: string) =>
+    invoke<{ url: string }>("desktop_start", { id, output: output ?? null }),
   desktopStop: (id: number) => invoke<void>("desktop_stop", { id }),
   telemetry: (id: number) => invoke<Telemetry>("telemetry", { id }),
   filesHome: (id: number) => invoke<string>("files_home", { id }),
   filesList: (id: number, path: string) => invoke<FileEntry[]>("files_list", { id, path }),
   download: (id: number, remote: string, local: string, on: (p: Progress) => void) =>
     invoke<number>("files_download", { id, remote, local, onProgress: channel(on) }),
+  readText: (id: number, path: string) => invoke<string>("files_read_text", { id, path }),
+  writeText: (id: number, path: string, text: string) =>
+    invoke<void>("files_write_text", { id, path, text }),
   upload: (id: number, local: string, remote: string, on: (p: Progress) => void) =>
     invoke<number>("files_upload", { id, local, remote, onProgress: channel(on) }),
   mkdir: (id: number, path: string) => invoke<void>("files_mkdir", { id, path }),

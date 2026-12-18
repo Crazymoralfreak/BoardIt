@@ -188,6 +188,7 @@ mod tests {
             }),
             timezone: Some("Europe/Moscow".into()),
             keymap: Some("us".into()),
+            usb_gadget: false,
         }
     }
 

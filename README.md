@@ -50,6 +50,45 @@ a second and BoardIt reconnects by itself.
 **Новая плата** downloads Raspberry Pi OS, writes it to an SD card and pre-configures the user,
 Wi-Fi and SSH, so the board shows up in BoardIt on first boot.
 
+### Work side by side
+
+Drag a tab to the edge of the window, or use the split buttons, to put up to four views next to
+each other: the screen of one board beside the terminal of another, GPIO beside the camera.
+The layout is remembered. **Ctrl+K** opens the command palette: connect, open a view in a split,
+run a snippet, reboot, switch project and more.
+
+### GPIO without burning the board
+
+The **GPIO** tab shows the 40-pin header live. Pins are read-only until you unlock control; system
+pins and pins of enabled buses stay blocked, a pin becomes an output only after a check that
+nothing outside drives it, and every output returns to input when the tab closes or the link
+drops. There is also a logic analyzer (VCD export for PulseView), I2C/SPI/UART tools, a wiring
+editor that picks resistors and warns about dangerous circuits and writes gpiozero code, and pin
+scenarios. Try it all on the **virtual board** first, or follow the built-in **lessons**.
+
+### More for the board
+
+Services and logs, web panels through an SSH tunnel, camera (with Hailo / AI Camera detection),
+reboot and OS updates, snippets, folder sync, state history with alerts, backups, HAT and sensor
+detection, security audit, board settings (interfaces, `config.txt`, fan, EEPROM), Wi-Fi, power
+and stress test, storage health, an app catalog and Docker, Tailscale, a UART rescue console,
+microcontroller flashing, the Pi 5 clock and timed wake-up, kiosk mode, a task scheduler,
+MQTT / Home Assistant / Telegram, scripts with a debugger, Python environments, cross-builds,
+projects, sound from the board, HDMI-CEC, Bluetooth, card protection (read-only overlay, journal
+in RAM, watchdog), a wall of all boards' screens, terminal recordings (asciicast) and plugins.
+
+### Agents (MCP)
+
+BoardIt is also an MCP server for Claude Code and other agents. Turn it on in
+**Settings → Agents**, choose what agents may do, and add this to the agent's MCP config:
+
+```json
+{ "mcpServers": { "boardit": { "command": "<path to BoardIt>", "args": ["mcp"] } } }
+```
+
+Risky calls (commands with side effects, writing files, driving pins, reboots) are confirmed in
+the BoardIt window; with no window open they are refused.
+
 ### Settings
 
 The ⚙ button opens settings: language (Russian or English), light or dark theme, accent colour,
@@ -68,6 +107,9 @@ The tray icon lists your boards for a one-click connect.
 - `crates/boardit-telemetry` — board health in one command
 - `crates/boardit-diag` — "can't see my board" diagnostics
 - `crates/boardit-provision` — OS images, SD card writing, first-boot settings
+- `crates/boardit-gpio` — header map, GPIO safety rules, wiring advice, virtual board, VCD
+- `crates/boardit-recipes` — vetted board scripts (with their risk level) and plugins
+- `crates/boardit-mcp` — MCP server for agents
 - `crates/boardit-cli` — `boardit` command-line tool (debugging and automation)
 - `app/` — Tauri 2 desktop app (`src-tauri/` in Rust, `src/` in React + TypeScript)
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, errorOf, type Telemetry } from "../api";
 import type { Session } from "../session";
+import { HistoryCharts } from "./HistoryCharts";
 import { useT, type TKey } from "../i18n";
 
 const kbToGb = (kb: number) => (kb / 1048576).toFixed(1);
@@ -185,6 +186,7 @@ export function TelemetryView({ session, active }: { session: Session; active: b
       </div>
       <div className="muted">{t("tele.addresses", { list: tel.ip_addresses.join(", ") })}</div>
       {error && <p className="error">{error}</p>}
+      <HistoryCharts profileId={session.info.profileId} />
     </div>
   );
 }

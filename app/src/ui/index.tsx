@@ -49,10 +49,12 @@ export function Switch({
   checked,
   onChange,
   label,
+  disabled,
 }: {
   checked: boolean;
   onChange: (value: boolean) => void;
   label: string;
+  disabled?: boolean;
 }) {
   return (
     <label className="ui-switch">
@@ -60,6 +62,7 @@ export function Switch({
         type="checkbox"
         role="switch"
         aria-label={label}
+        disabled={disabled}
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
       />

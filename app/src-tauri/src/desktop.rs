@@ -49,7 +49,7 @@ impl From<DesktopError> for UiError {
 }
 
 /// Start (or reuse) the desktop for connection `id`.
-pub async fn start(state: &AppState, id: u64) -> UiResult<DesktopInfo> {
+pub async fn start(state: &AppState, id: u64, output: Option<String>) -> UiResult<DesktopInfo> {
     let conn = state.conns.get(id).await?;
     let mut slot = conn.desktop.lock().await;
     if let Some(b) = slot.as_ref()
@@ -65,7 +65,10 @@ pub async fn start(state: &AppState, id: u64) -> UiResult<DesktopInfo> {
     let started = std::time::Instant::now();
     let remote = conn
         .session
-        .start_desktop(&DesktopOptions::default())
+        .start_desktop(&DesktopOptions {
+            output: output.filter(|o| !o.is_empty()),
+            ..DesktopOptions::default()
+        })
         .await
         .map_err(|e| match e {
             StartError::Ssh(e) => UiError::from(e),

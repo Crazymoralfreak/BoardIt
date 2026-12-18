@@ -111,9 +111,73 @@ pub fn write(dir: &Path, files: &[BootFile]) -> Result<(), BootfsError> {
     Ok(())
 }
 
+/// USB gadget mode: the board's USB-C (or the Zero's USB) port becomes an Ethernet
+/// adapter for the computer. Sets the dwc2 controller to peripheral mode and loads
+/// `g_ether` at boot. Running it twice changes nothing.
+pub fn enable_usb_gadget(dir: &Path) -> Result<(), BootfsError> {
+    if !is_bootfs(dir) {
+        return Err(BootfsError::NotBootfs(dir.to_owned()));
+    }
+    let cfg_path = dir.join("config.txt");
+    let cfg = std::fs::read_to_string(&cfg_path)?;
+    let mut lines: Vec<String> = cfg
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("dtoverlay=dwc2"))
+        .map(str::to_owned)
+        .collect();
+    match lines.iter().position(|l| l.trim() == "[all]") {
+        Some(i) => lines.insert(i + 1, "dtoverlay=dwc2,dr_mode=peripheral".into()),
+        None => {
+            lines.push("[all]".into());
+            lines.push("dtoverlay=dwc2,dr_mode=peripheral".into());
+        }
+    }
+    std::fs::write(&cfg_path, lines.join("\n") + "\n")?;
+    let cmd_path = dir.join("cmdline.txt");
+    let cmd = std::fs::read_to_string(&cmd_path)?;
+    let mut words: Vec<&str> = cmd
+        .split_whitespace()
+        .filter(|w| !w.starts_with("modules-load="))
+        .collect();
+    let pos = words
+        .iter()
+        .position(|w| *w == "rootwait")
+        .map_or(words.len(), |i| i + 1);
+    words.insert(pos, "modules-load=dwc2,g_ether");
+    // cmdline.txt must stay one line.
+    std::fs::write(&cmd_path, words.join(" ") + "\n")?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn usb_gadget_edits_boot_files_once() {
+        let dir = std::env::temp_dir().join(format!("boardit-gadget-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("config.txt"),
+            "arm_64bit=1\n[all]\ndtoverlay=dwc2,dr_mode=host\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("cmdline.txt"),
+            "console=tty1 root=PARTUUID=x rootfstype=ext4 rootwait quiet\n",
+        )
+        .unwrap();
+        enable_usb_gadget(&dir).unwrap();
+        enable_usb_gadget(&dir).unwrap();
+        let cfg = std::fs::read_to_string(dir.join("config.txt")).unwrap();
+        assert_eq!(cfg.matches("dtoverlay=dwc2").count(), 1);
+        assert!(cfg.contains("dtoverlay=dwc2,dr_mode=peripheral"));
+        let cmd = std::fs::read_to_string(dir.join("cmdline.txt")).unwrap();
+        assert_eq!(cmd.lines().count(), 1);
+        assert_eq!(cmd.matches("modules-load=").count(), 1);
+        assert!(cmd.contains("rootwait modules-load=dwc2,g_ether quiet"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     fn fake(dir: &Path, extra: &[&str]) {
         std::fs::create_dir_all(dir).unwrap();

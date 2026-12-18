@@ -1,0 +1,16 @@
+[package]
+name = "boardit-recipes"
+description = "Board actions as small scripts: what BoardIt runs on a board for services, ports, power, updates and more"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+boardit-ssh.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

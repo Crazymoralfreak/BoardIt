@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { APP_IDS, queueFor, seriesName } from "../board/provisionQueue";
 import {
   api,
   errorOf,
@@ -10,7 +11,7 @@ import {
   type OsImage,
   type PhaseProgress,
 } from "../api";
-import { useT } from "../i18n";
+import { useT, type TKey } from "../i18n";
 
 type Mode = "flash" | "existing";
 type Step = "source" | "settings" | "work" | "wait" | "done";
@@ -49,6 +50,10 @@ export function NewBoardWizard({
   const [progress, setProgress] = useState<PhaseProgress | null>(null);
   const [status, setStatus] = useState<string>("");
   const [found, setFound] = useState<Device | null>(null);
+  const [series, setSeries] = useState(false);
+  const [count, setCount] = useState(3);
+  const [index, setIndex] = useState(1);
+  const [apps, setApps] = useState<string[]>([]);
 
   const [publicKey, setPublicKey] = useState("");
   const [s, setS] = useState({
@@ -60,6 +65,7 @@ export function NewBoardWizard({
     country: "RU",
     hidden: false,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone ?? "",
+    usbGadget: false,
   });
   const set = (k: keyof typeof s) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setS({ ...s, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
@@ -105,8 +111,9 @@ export function NewBoardWizard({
       .catch((e) => setError(errorOf(e).message));
   }, [loadSources]);
 
+  const name = series ? seriesName(s.hostname, index, count >= 100 ? 3 : 2) : s.hostname.trim();
   const settings = (): BoardSettings => ({
-    hostname: s.hostname.trim(),
+    hostname: name,
     username: s.username.trim(),
     password: s.password || null,
     ssh_keys: publicKey ? [publicKey] : [],
@@ -116,6 +123,7 @@ export function NewBoardWizard({
       : null,
     timezone: s.timezone || null,
     keymap: null,
+    usb_gadget: s.usbGadget,
   });
 
   const findBootfs = async (): Promise<Bootfs | null> => {
@@ -146,6 +154,7 @@ export function NewBoardWizard({
       if (!dir) throw new Error(t("wizard.noBootfsChosen"));
       setStatus(t("wizard.writingSettings"));
       await api.configure(dir.path, settings());
+      await queueFor(name, apps);
       setStep("wait");
     } catch (e) {
       setError(errorOf(e).message);
@@ -159,7 +168,7 @@ export function NewBoardWizard({
     setError(null);
     setStatus(t("wizard.waiting"));
     try {
-      const d = await api.waitForBoard(s.hostname, 300);
+      const d = await api.waitForBoard(name, 300);
       if (d) {
         setFound(d);
         setStep("done");
@@ -171,6 +180,15 @@ export function NewBoardWizard({
     } finally {
       setStatus("");
     }
+  };
+
+  const nextCard = () => {
+    setIndex((i) => i + 1);
+    setTarget(null);
+    setDisk(null);
+    setError(null);
+    setStep("source");
+    refreshSources();
   };
 
   const confirmFlash = () => {
@@ -315,6 +333,56 @@ export function NewBoardWizard({
                 {t("wizard.timezone")}
                 <input value={s.timezone} onChange={set("timezone")} />
               </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={series}
+                  onChange={(e) => setSeries(e.target.checked)}
+                />
+                {t("wizard.series")}
+              </label>
+              {series && (
+                <label>
+                  {t("wizard.seriesCount")}
+                  <input
+                    type="number"
+                    min={2}
+                    max={200}
+                    value={count}
+                    onChange={(e) =>
+                      setCount(Math.max(2, Math.min(200, Number(e.target.value) || 2)))
+                    }
+                  />
+                  <span className="muted small">
+                    {t("wizard.seriesNames", {
+                      first: seriesName(s.hostname, 1, count >= 100 ? 3 : 2),
+                      last: seriesName(s.hostname, count, count >= 100 ? 3 : 2),
+                      now: name,
+                    })}
+                  </span>
+                </label>
+              )}
+              <fieldset className="apps-pick">
+                <legend>{t("wizard.firstApps")}</legend>
+                {APP_IDS.map((a) => (
+                  <label key={a} className="check">
+                    <input
+                      type="checkbox"
+                      checked={apps.includes(a)}
+                      onChange={(e) =>
+                        setApps(e.target.checked ? [...apps, a] : apps.filter((x) => x !== a))
+                      }
+                    />
+                    {a === "docker" ? "Docker" : t(`apps.${a}.name` as TKey)}
+                  </label>
+                ))}
+                <p className="muted small">{t("wizard.firstAppsHint")}</p>
+              </fieldset>
+              <label className="check">
+                <input type="checkbox" checked={s.usbGadget} onChange={set("usbGadget")} />
+                {t("wizard.usbGadget")}
+              </label>
+              {s.usbGadget && <p className="muted small">{t("wizard.usbGadgetHint")}</p>}
               <label>
                 {t("wizard.ssid")}
                 <input value={s.ssid} onChange={set("ssid")} placeholder={t("wizard.ssidHint")} />
@@ -377,6 +445,21 @@ export function NewBoardWizard({
         {step === "wait" && (
           <>
             <p>{t("wizard.ready")}</p>
+            {series && (
+              <p className="notice">
+                {t("wizard.seriesDone", { i: index, n: count, name })}
+                {index < count && (
+                  <>
+                    {" "}
+                    <button className="primary" onClick={nextCard}>
+                      {t("wizard.nextCard", {
+                        name: seriesName(s.hostname, index + 1, count >= 100 ? 3 : 2),
+                      })}
+                    </button>
+                  </>
+                )}
+              </p>
+            )}
             {status && <p className="muted">{status}</p>}
             {error && <p className="error">{error}</p>}
             <div className="row end">

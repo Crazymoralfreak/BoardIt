@@ -5,10 +5,16 @@ import { currentLanguage, translate } from "./i18n/translate";
  * A live connection: keeps terminal output in a bounded backlog so a view that
  * mounts later (or re-mounts) shows what already happened.
  */
+/** Connection id of the board without hardware (see `gpio::VIRTUAL` in the backend). */
+export const VIRTUAL_ID = 2 ** 50;
+export const VIRTUAL_PROFILE = "virtual";
+
 export class Session {
   info!: ConnInfo;
   state: "open" | "closed" = "open";
   exitCode: number | null = null;
+  /** The user rebooted the board: reconnect by itself when it is back. */
+  expectReboot = false;
   readonly request: ConnectRequest;
   private backlog: string[] = [];
   private backlogSize = 0;
@@ -23,6 +29,26 @@ export class Session {
     const s = new Session(request);
     s.info = await api.connect(request, (e) => s.onEvent(e));
     return s;
+  }
+
+  /** The board without hardware: only its GPIO view works. */
+  static virtual(title: string): Session {
+    const s = new Session({ cols: 80, rows: 24 });
+    s.info = {
+      id: VIRTUAL_ID,
+      profileId: VIRTUAL_PROFILE,
+      title,
+      address: "",
+      user: "",
+      hostKey: "",
+      keyInstalled: false,
+      connectMs: 0,
+    };
+    return s;
+  }
+
+  get isVirtual() {
+    return this.info.id === VIRTUAL_ID;
   }
 
   private onEvent(e: TermEvent) {
@@ -53,13 +79,23 @@ export class Session {
     return () => this.listeners.delete(fn);
   }
 
+  /** New output only (no backlog), for recordings. */
+  tap(fn: (data: string) => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  markReboot() {
+    this.expectReboot = true;
+  }
+
   onStateChange(fn: () => void): () => void {
     this.stateListeners.add(fn);
     return () => this.stateListeners.delete(fn);
   }
 
   async close() {
-    if (this.state === "open") await api.disconnect(this.info.id);
+    if (this.state === "open" && !this.isVirtual) await api.disconnect(this.info.id);
     this.state = "closed";
   }
 }

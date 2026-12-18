@@ -29,6 +29,8 @@ struct Cli {
 enum Command {
     /// Show version and where BoardIt keeps its data and logs.
     Info,
+    /// Serve MCP on stdin/stdout for AI agents (permissions: BoardIt → Settings → Agents).
+    Mcp,
     /// Find boards on the local network.
     Scan {
         /// How long to listen.
@@ -63,6 +65,23 @@ enum Command {
         #[arg(trailing_var_arg = true, required = true)]
         command: Vec<String>,
     },
+    /// Run a board action (recipe) by id: `boardit recipe garden-pi services.list`.
+    /// Actions that change the board need `--yes`; streaming ones stop after `--seconds`.
+    Recipe {
+        target: String,
+        /// Recipe id; `list` shows them all.
+        id: String,
+        /// Parameters as JSON: `{"unit":"ssh"}`.
+        #[arg(long, default_value = "{}")]
+        params: String,
+        #[arg(long)]
+        yes: bool,
+        #[arg(long, default_value_t = 5)]
+        seconds: u64,
+        /// Print the script with the parameters filled in instead of running it.
+        #[arg(long)]
+        print: bool,
+    },
     /// Live telemetry of a board (temperature, throttling, CPU, memory, disk, Wi-Fi).
     Telemetry { target: String },
     /// Files over SFTP.
@@ -85,7 +104,13 @@ async fn main() -> Result<()> {
     let _log = boardit_core::logging::init("boardit-cli", None, level);
     let ctx = commands::Ctx::load()?;
 
+    if let Command::Mcp = cli.command {
+        return boardit_mcp::serve_stdio(ctx.data_dir.clone())
+            .await
+            .map_err(|e| anyhow::anyhow!("{e}"));
+    }
     match cli.command {
+        Command::Mcp => unreachable!("handled above"),
         Command::Info => commands::info(&ctx, cli.json),
         Command::Scan {
             seconds,
@@ -101,6 +126,20 @@ async fn main() -> Result<()> {
         Command::Profiles(cmd) => commands::profiles(ctx, cmd, cli.json),
         Command::Exec { target, command } => {
             commands::exec(&ctx, &target, &command.join(" ")).await
+        }
+        Command::Recipe {
+            target,
+            id,
+            params,
+            yes,
+            seconds,
+            print,
+        } => {
+            if print {
+                commands::recipe_print(&id, &params)
+            } else {
+                commands::recipe(&ctx, &target, &id, &params, yes, seconds).await
+            }
         }
         Command::Telemetry { target } => commands::telemetry(&ctx, &target, cli.json).await,
         Command::Files(cmd) => commands::files(&ctx, cmd, cli.json).await,

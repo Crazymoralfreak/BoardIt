@@ -1,0 +1,12 @@
+{
+  "title": "Blink a pin",
+  "icon": "💡",
+  "description": "Blink an LED on a GPIO pin a few times with gpiozero. Check the wiring first: LED with a 220–330 Ω resistor to GND.",
+  "script": "run.sh",
+  "output": "text",
+  "risk": "change",
+  "params": [
+    { "name": "pin", "label": "GPIO (BCM)", "kind": "int", "min": 2, "max": 27, "default": "17" },
+    { "name": "times", "label": "Times", "kind": "int", "min": 1, "max": 50, "default": "5" }
+  ]
+}

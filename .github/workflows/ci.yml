@@ -51,6 +51,8 @@ jobs:
           npm run lint
           npm run format:check
           npm run typecheck
+          npm run i18n:check
+          npm test
 
       # tauri::generate_context! needs the built frontend (frontendDist) at compile time.
       - name: Frontend build

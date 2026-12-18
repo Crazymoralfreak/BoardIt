@@ -5,7 +5,15 @@ import { useT } from "../i18n";
 const MARK = { ok: "✓", warn: "!", fail: "✗", skip: "–" } as const;
 
 /** "Same Wi-Fi, but I can't see my board": step-by-step checks and one diagnosis. */
-export function DiagWizard({ initial, onClose }: { initial: string; onClose: () => void }) {
+export function DiagWizard({
+  initial,
+  onClose,
+  onUart,
+}: {
+  initial: string;
+  onClose: () => void;
+  onUart?: () => void;
+}) {
   const { t } = useT();
   const [input, setInput] = useState(initial);
   const [running, setRunning] = useState(false);
@@ -86,7 +94,9 @@ export function DiagWizard({ initial, onClose }: { initial: string; onClose: () 
             </div>
           </>
         )}
+        {onUart && <p className="muted small">{t("uart.fromDiag")}</p>}
         <div className="row end">
+          {onUart && <button onClick={onUart}>{t("uart.open")}</button>}
           <button onClick={onClose}>{t("common.close")}</button>
         </div>
       </div>

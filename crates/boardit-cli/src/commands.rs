@@ -113,9 +113,94 @@ pub async fn exec(ctx: &Ctx, target: &str, command: &str) -> Result<()> {
     }
 }
 
+/// The script of a recipe with its parameters filled in (for checking it by hand).
+pub fn recipe_print(id: &str, params: &str) -> Result<()> {
+    let r = find_recipe(id)?;
+    let params: serde_json::Map<String, serde_json::Value> = serde_json::from_str(params)?;
+    let script = boardit_recipes::render(r, &params).map_err(|e| anyhow::anyhow!(e))?;
+    println!("{script}");
+    Ok(())
+}
+
+pub async fn recipe(
+    ctx: &Ctx,
+    target: &str,
+    id: &str,
+    params: &str,
+    yes: bool,
+    seconds: u64,
+) -> Result<()> {
+    use boardit_recipes::{RECIPES, Risk};
+    if id == "list" {
+        for r in RECIPES {
+            let params: Vec<_> = r.params.iter().map(|p| p.name).collect();
+            println!(
+                "{:<22} {:<7?} sudo={:<5} stream={:<5} {}",
+                r.id,
+                r.risk,
+                r.sudo,
+                r.stream,
+                params.join(",")
+            );
+        }
+        return Ok(());
+    }
+    let r = find_recipe(id)?;
+    if r.risk != Risk::Read && !yes {
+        bail!("{id} changes the board ({:?}); add --yes", r.risk);
+    }
+    let params: serde_json::Map<String, serde_json::Value> = serde_json::from_str(params)?;
+    let s = ctx.connect(target).await?;
+    if r.stream {
+        let (mut reader, writer) = boardit_recipes::start_stream(&s, r, &params, None)
+            .await
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        let until = tokio::time::Instant::now() + Duration::from_secs(seconds);
+        let mut bytes = 0usize;
+        loop {
+            match tokio::time::timeout_at(until, reader.next()).await {
+                Ok(boardit_ssh::StreamEvent::Stdout(b)) => {
+                    bytes += b.len();
+                    if r.id != "camera.mjpeg" && !r.id.starts_with("backup.") {
+                        print!("{}", String::from_utf8_lossy(&b));
+                    }
+                }
+                Ok(boardit_ssh::StreamEvent::Stderr(b)) => {
+                    eprint!("{}", String::from_utf8_lossy(&b))
+                }
+                Ok(boardit_ssh::StreamEvent::Exit(code)) => {
+                    eprintln!("--- exited: {code:?}");
+                    break;
+                }
+                Err(_) => {
+                    eprintln!("--- stopped after {seconds} s");
+                    break;
+                }
+            }
+        }
+        writer.close().await;
+        eprintln!("--- {bytes} bytes");
+    } else {
+        let started = std::time::Instant::now();
+        let out = boardit_recipes::run_once(&s, r, &params, None).await;
+        match out {
+            Ok(o) => {
+                println!("{}", serde_json::to_string_pretty(&o.value)?);
+                eprintln!("--- ok in {} ms", started.elapsed().as_millis());
+            }
+            Err(e) => {
+                s.close().await;
+                bail!("{e}");
+            }
+        }
+    }
+    s.close().await;
+    Ok(())
+}
+
 pub async fn shell_check(ctx: &Ctx, target: &str, input: &str) -> Result<()> {
     let s = ctx.connect(target).await?;
-    let (mut reader, writer) = s.open_shell(100, 30).await?.split();
+    let (mut reader, writer) = s.open_shell(100, 30, None).await?.split();
     writer.write(format!("{input}\n").as_bytes()).await?;
     let mut out = Vec::new();
     let status = loop {
@@ -459,6 +544,7 @@ pub async fn provision(ctx: &Ctx, cmd: ProvisionCmd, json: bool) -> Result<()> {
                 }),
                 timezone: None,
                 keymap: None,
+                usb_gadget: false,
             };
             if let Some(dir) = write_to {
                 let fs = boardit_provision::configure_bootfs(&dir, &settings)?;
@@ -519,4 +605,13 @@ pub async fn desktop_check(ctx: &Ctx, target: &str) -> Result<()> {
     );
     s.close().await;
     Ok(())
+}
+
+/// A built-in recipe, or one of the user's plugins (`plugin:<name>`).
+fn find_recipe(id: &str) -> Result<&'static boardit_recipes::Recipe> {
+    if let Some(r) = boardit_recipes::find(id) {
+        return Ok(r);
+    }
+    let dir = boardit_core::paths::data_dir().context("no home directory")?;
+    boardit_recipes::plugins::find(&dir, id).ok_or_else(|| anyhow::anyhow!("no recipe {id}"))
 }

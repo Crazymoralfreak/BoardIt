@@ -12,7 +12,10 @@ repository = "https://github.com/Crazymoralfreak/BoardIt"
 boardit-core = { path = "crates/boardit-core" }
 boardit-diag = { path = "crates/boardit-diag" }
 boardit-discovery = { path = "crates/boardit-discovery" }
+boardit-gpio = { path = "crates/boardit-gpio" }
+boardit-mcp = { path = "crates/boardit-mcp" }
 boardit-provision = { path = "crates/boardit-provision" }
+boardit-recipes = { path = "crates/boardit-recipes" }
 boardit-ssh = { path = "crates/boardit-ssh" }
 boardit-telemetry = { path = "crates/boardit-telemetry" }
 anyhow = "1"

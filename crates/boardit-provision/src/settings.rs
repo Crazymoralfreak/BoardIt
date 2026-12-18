@@ -33,6 +33,10 @@ pub struct BoardSettings {
     pub timezone: Option<String>,
     #[serde(default)]
     pub keymap: Option<String>,
+    /// Make the USB-C port a network adapter (USB gadget), so the board can be
+    /// reached over one cable without Wi-Fi or a router.
+    #[serde(default)]
+    pub usb_gadget: bool,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -162,6 +166,7 @@ mod tests {
             }),
             timezone: Some("Europe/Moscow".into()),
             keymap: Some("us".into()),
+            usb_gadget: false,
         }
     }
 

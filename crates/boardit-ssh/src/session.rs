@@ -368,12 +368,20 @@ impl Session {
         Ok(out)
     }
 
-    /// Interactive login shell on a PTY.
-    pub async fn open_shell(&self, cols: u32, rows: u32) -> Result<Shell, SshError> {
+    /// Interactive login shell on a PTY, or `command` on a PTY (e.g. a tmux session).
+    pub async fn open_shell(
+        &self,
+        cols: u32,
+        rows: u32,
+        command: Option<&str>,
+    ) -> Result<Shell, SshError> {
         let ch = self.handle.channel_open_session().await?;
         ch.request_pty(true, "xterm-256color", cols, rows, 0, 0, &[])
             .await?;
-        ch.request_shell(true).await?;
+        match command {
+            Some(c) => ch.exec(true, c).await?,
+            None => ch.request_shell(true).await?,
+        }
         let (reader, writer) = ch.split();
         Ok(Shell { reader, writer })
     }
@@ -484,8 +492,67 @@ impl ShellWriter {
         Ok(())
     }
 
+    /// End of input: the command sees EOF on stdin and keeps running.
+    pub async fn eof(&self) {
+        let _ = self.0.eof().await;
+    }
+
     pub async fn close(&self) {
         let _ = self.0.eof().await;
         let _ = self.0.close().await;
+    }
+}
+
+/// What a streaming command sends back.
+#[derive(Debug)]
+pub enum StreamEvent {
+    Stdout(Vec<u8>),
+    Stderr(Vec<u8>),
+    /// The command ended (with its status if the board sent one).
+    Exit(Option<u32>),
+}
+
+/// Output side of [`Session::exec_stream`].
+pub struct StreamReader(ChannelReadHalf);
+
+impl StreamReader {
+    pub async fn next(&mut self) -> StreamEvent {
+        let mut status = None;
+        loop {
+            match self.0.wait().await {
+                Some(ChannelMsg::Data { data }) => return StreamEvent::Stdout(data.to_vec()),
+                Some(ChannelMsg::ExtendedData { data, .. }) => {
+                    return StreamEvent::Stderr(data.to_vec());
+                }
+                Some(ChannelMsg::ExitStatus { exit_status }) => status = Some(exit_status),
+                Some(ChannelMsg::Close) | None => return StreamEvent::Exit(status),
+                Some(_) => {}
+            }
+        }
+    }
+}
+
+impl Session {
+    /// Run a long command: read its output as it comes, write to its stdin.
+    /// Closing the writer (EOF) is how helpers on the board learn to stop.
+    pub async fn exec_stream(
+        &self,
+        command: &str,
+    ) -> Result<(StreamReader, ShellWriter), SshError> {
+        let (reader, writer) = self.exec_channel(command).await?;
+        Ok((StreamReader(reader), ShellWriter(writer)))
+    }
+
+    /// Byte stream to `host:port` as seen from the board (SSH `direct-tcpip`).
+    pub async fn open_tcp(
+        &self,
+        host: &str,
+        port: u16,
+    ) -> Result<russh::ChannelStream<client::Msg>, SshError> {
+        let ch = self
+            .handle
+            .channel_open_direct_tcpip(host, u32::from(port), "127.0.0.1", 0)
+            .await?;
+        Ok(ch.into_stream())
     }
 }
