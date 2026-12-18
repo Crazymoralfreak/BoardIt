@@ -1286,7 +1286,11 @@ pub fn run() {
         tracing::error!("profiles: {e}; starting empty");
         ProfileStore::empty(&data_dir)
     });
-    let imported = boardit_ssh::profiles::import_ssh_config(&mut store);
+    let imported = if boardit_core::paths::data_dir_override().is_some() {
+        0
+    } else {
+        boardit_ssh::profiles::import_ssh_config(&mut store)
+    };
     if imported > 0 {
         tracing::info!(imported, "imported hosts from ~/.ssh/config");
         if let Err(e) = store.save() {

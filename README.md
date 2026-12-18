@@ -147,6 +147,8 @@ lists your boards for a one-click connect.
 
 The GPIO view is built so that a mistake in the app cannot damage the board:
 
+![The GPIO header of a virtual Raspberry Pi: live levels, pin details, outputs locked](docs/screenshots/gpio.jpg)
+
 - **Read-only until you unlock it.** You see live levels, modes and pulls; driving a pin needs an
   explicit unlock, with a reminder of the limits (3.3 V logic, about 16 mA per pin).
 - **System pins stay blocked.** The ID EEPROM pins, pins used by the kernel, pins of enabled
@@ -178,6 +180,8 @@ works on Wayland (Raspberry Pi OS) and on X11 desktops, through `x11vnc` on the 
 ## ESP
 
 Plug an ESP into your computer and it shows up on the **ESP** page:
+
+![The ESP page: ports, chip details, flashing and MicroPython](docs/screenshots/esp.jpg)
 
 - **Chip details, flashing, erasing and backing up flash** without Python or esptool: BoardIt
   checks that the image matches the chip before writing it.

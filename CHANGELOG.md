@@ -27,6 +27,8 @@
 - System: parts list (CSV), SVG / PNG export, a printable passport, version history and comparison,
   templates (weather station, smart relay, watering, alarm) and lessons on the canvas.
 - Agents can build and check systems over MCP.
+- New app icon and installer artwork (Windows setup and MSI).
+- `BOARDIT_DATA_DIR` runs BoardIt on a separate data folder, for demos and screenshots.
 - Verified on a Raspberry Pi 5 and in emulation. Jetson, other SBCs, the X11 screen and ESP
   hardware were checked against recorded outputs and stubs only: please report what you see
   on real hardware.
