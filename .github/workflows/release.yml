@@ -113,6 +113,8 @@ jobs:
           releaseDraft: false
           prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
           includeUpdaterJson: true
+          # The signatures go into latest.json; the .sig files are not downloads.
+          uploadUpdaterSignatures: false
           args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
 
   beta-channel:
