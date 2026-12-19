@@ -125,9 +125,34 @@ jobs:
           releaseAssetNamePattern: ${{ matrix.assets }}
           args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
 
+  updater-links:
+    # tauri-action v1 links the update files through the GitHub API, which refuses anonymous
+    # clients after 60 requests an hour ("403 Forbidden" in the app): use the plain file links.
+    name: Plain links in latest.json
+    needs: [version, build]
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          set -euo pipefail
+          mkdir -p out
+          gh release download "$TAG" --pattern latest.json --dir out --clobber
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '[.assets[] | {id, name}]' > out/assets.json
+          node tools/ci/updater-links.mjs out/latest.json out/assets.json "$GITHUB_REPOSITORY" "$TAG"
+          gh release upload "$TAG" out/latest.json --clobber
+          # Every link must download without signing in.
+          for url in $(jq -r '.platforms[].url' out/latest.json | sort -u); do
+            code=$(curl -sIL -o /dev/null -w '%{http_code}' "$url")
+            [ "$code" = 200 ] || { echo "::error::$url answered $code"; exit 1; }
+          done
+
   beta-channel:
     name: Refresh the beta channel
-    needs: [version, build]
+    needs: [version, build, updater-links]
     if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
     env:
