@@ -68,9 +68,19 @@ export function captionAt(
   const fh = a.h + a.pad.u + a.pad.d;
   const lead = node.binding ? 16 : 0;
   const w = lead + Math.ceil(node.label.length * 8.8) + 6;
+  // A breadboard's holes sit inside it: no wire leaves past its name.
+  const holes = def?.sim === "breadboard";
   const under = (dir: Dir) =>
-    a.pins.some((p) => p.dir === dir && p.x >= fx - 10 && p.x <= fx + w + 10);
-  const below = under("u") && !under("d");
+    !holes && a.pins.some((p) => p.dir === dir && p.x >= fx - 10 && p.x <= fx + w + 10);
+  const up = under("u");
+  const down = under("d");
+  if (up && down) {
+    // Wires leave both above and below: the name stays above, moved clear of the pins going up.
+    const x = Math.max(...a.pins.filter((p) => p.dir === "u").map((p) => p.x)) + 12;
+    const y = fy - 12;
+    return { x: x + lead, y, box: { x: node.x + x, y: node.y + y - 16, w, h: 21 } };
+  }
+  const below = up && !down;
   const y = below ? fy + fh + 24 : fy - 12;
   return { x: fx + lead, y, box: { x: node.x + fx, y: node.y + y - 16, w, h: 21 } };
 }
@@ -118,7 +128,12 @@ export function wireJobs(
     const pa = pinPos(sys, defs, w.a, "layout");
     const pb = pinPos(sys, defs, w.b, "layout");
     if (!pa || !pb) continue;
-    jobs.push({ id: w.id, a: term(na, defs.get(na.part), pa), b: term(nb, defs.get(nb.part), pb) });
+    jobs.push({
+      id: w.id,
+      a: term(na, defs.get(na.part), pa),
+      b: term(nb, defs.get(nb.part), pb),
+      via: w.points?.length ? w.points.map(([x, y]) => ({ x, y })) : undefined,
+    });
   }
   return jobs;
 }

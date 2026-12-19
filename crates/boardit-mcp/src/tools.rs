@@ -297,7 +297,7 @@ Never connect motors or relay coils directly; at most 16 mA per pin. The user co
         },
         Tool {
             name: "system_new",
-            description: "Create a system on the canvas, empty or from a template (weather-station, smart-relay, watering, alarm). Returns its file name. Systems live in BoardIt's own folder; nothing reaches a board.",
+            description: "Create a system on the canvas, empty or from a template (weather-station, smart-relay, watering, alarm, greenhouse, thermostat, water-tank, autolight, door, rfid-lock, gas, traffic-light, night-light, scale, robot, stepper, power-meter, air-quality, temp-logger). Returns its file name. Systems live in BoardIt's own folder; nothing reaches a board.",
             need: Need::Read,
             params: schema(json!({"name": {"type": "string"}, "template": {"type": "string"}}), &["name"]),
         },
@@ -371,9 +371,18 @@ Never connect motors or relay coils directly; at most 16 mA per pin. The user co
         },
         Tool {
             name: "system_code",
-            description: "The program for each controller of a system (or one `node`), from its wiring and rules: Python/gpiozero for a Raspberry Pi, MicroPython for an ESP or a Pico, an Arduino sketch. Nothing is uploaded.",
+            description: "The program for each controller of a system (or one `node`), from its wiring and rules: Python/gpiozero for a Raspberry Pi, MicroPython for an ESP or a Pico, an Arduino sketch. A program the user (or system_code_set) edited by hand comes back as `code` with `edited: true`; `generated` is what the canvas makes, and `stale: true` means the wiring or rules changed since the edit. Nothing is uploaded.",
             need: Need::Read,
             params: schema(json!({"file": {"type": "string"}, "node": {"type": "string"}}), &["file"]),
+        },
+        Tool {
+            name: "system_code_set",
+            description: "Replace a controller's program with your own text (kept in the system and used by Deploy all), or pass an empty `code` to go back to the generated program. Nothing is uploaded.",
+            need: Need::Read,
+            params: schema(
+                json!({"file": {"type": "string"}, "node": {"type": "string"}, "code": {"type": "string"}}),
+                &["file", "node", "code"],
+            ),
         },
     ]
     .into_iter()
@@ -802,11 +811,37 @@ Ask the user to open BoardIt, then try again."
                 json_out(&json!({"timeline": timeline, "state": state}))
             }
             "system_code" => {
-                let progs = match s(args, "node") {
-                    Some(node) => vec![codegen::generate(&sys, &lib, &node)?],
-                    None => codegen::generate_all(&sys, &lib),
-                };
+                let mut progs = codegen::generate_all(&sys, &lib);
+                if let Some(node) = s(args, "node") {
+                    progs.retain(|p| p.node == node);
+                    if progs.is_empty() {
+                        codegen::generate(&sys, &lib, &node)?;
+                    }
+                }
                 json_out(&json!({"programs": progs}))
+            }
+            "system_code_set" => {
+                let node = s(args, "node").ok_or("`node` is required")?;
+                let code = s(args, "code").unwrap_or_default();
+                let prog = codegen::generate(&sys, &lib, &node)?;
+                if code.trim().is_empty() || code == prog.generated {
+                    sys.code.remove(&node);
+                } else {
+                    let base = sys
+                        .code
+                        .get(&node)
+                        .map(|e| e.base.clone())
+                        .filter(|b| !b.is_empty())
+                        .unwrap_or(prog.generated);
+                    sys.code.insert(
+                        node.clone(),
+                        boardit_system::model::CodeEdit { text: code, base },
+                    );
+                }
+                changed(
+                    &sys,
+                    json!({"node": node, "edited": sys.code.contains_key(&node)}),
+                )
             }
             _ => Err(format!("unknown tool {name}")),
         }

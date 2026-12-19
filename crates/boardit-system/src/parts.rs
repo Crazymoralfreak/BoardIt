@@ -171,6 +171,9 @@ pub struct PartDef {
     /// The board's pin headers in physical order (boards and microcontrollers).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub headers: Vec<Header>,
+    /// Groups of pins joined inside the part (a breadboard's rows and rails).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bus: Vec<Vec<String>>,
     /// From the user's parts folder.
     #[serde(default)]
     pub custom: bool,
@@ -321,6 +324,64 @@ fn board(
         bom_note: String::new(),
         bom_note_ru: String::new(),
         headers: Vec::new(),
+        bus: Vec::new(),
+        custom: false,
+    }
+}
+
+/// A half-size breadboard: 30 columns of a–e and f–j, joined in fives down each column,
+/// and a + and a − rail along the top and the bottom, 25 holes each.
+fn breadboard() -> PartDef {
+    let hole = |id: String, label: String| PinDef {
+        id,
+        label,
+        kind: PinType::Io,
+        v: 0.0,
+        source: false,
+        v_min: None,
+        v_max: None,
+        output: false,
+        pullup: false,
+        funcs: vec!["HOLE".into()],
+        side: "l".into(),
+        role: None,
+    };
+    let mut pins = Vec::new();
+    let mut bus = Vec::new();
+    for c in 1..=30 {
+        for half in ["abcde", "fghij"] {
+            let group: Vec<String> = half.chars().map(|r| format!("{r}{c}")).collect();
+            for id in &group {
+                pins.push(hole(id.clone(), id.clone()));
+            }
+            bus.push(group);
+        }
+    }
+    for (rail, sign) in [("tp", "+"), ("tn", "−"), ("bp", "+"), ("bn", "−")] {
+        let group: Vec<String> = (1..=25).map(|k| format!("{rail}{k}")).collect();
+        for (k, id) in group.iter().enumerate() {
+            pins.push(hole(id.clone(), format!("{sign}{}", k + 1)));
+        }
+        bus.push(group);
+    }
+    PartDef {
+        id: "breadboard".into(),
+        name: "Breadboard (400 holes)".into(),
+        name_ru: "Макетная плата (400 точек)".into(),
+        category: Category::Power,
+        sim: "breadboard".into(),
+        pins,
+        controller: None,
+        i2c: Vec::new(),
+        supply_ma: 0.0,
+        gpio_load_ma: 0.0,
+        source: None,
+        quantities: Vec::new(),
+        props: BTreeMap::new(),
+        bom_note: "Half size, 400 tie points".into(),
+        bom_note_ru: "Половинная, 400 точек".into(),
+        headers: Vec::new(),
+        bus,
         custom: false,
     }
 }
@@ -700,6 +761,7 @@ pub fn builtin() -> Vec<PartDef> {
         ),
         pico(),
         uno(),
+        breadboard(),
     ];
     let parts: Vec<PartDef> =
         serde_json::from_str(include_str!("../parts/parts.json")).expect("parts.json");

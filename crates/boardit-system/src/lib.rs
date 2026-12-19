@@ -20,5 +20,6 @@ pub mod parts;
 pub mod sim;
 pub mod store;
 pub mod templates;
+pub mod wokwi;
 
 pub use model::System;

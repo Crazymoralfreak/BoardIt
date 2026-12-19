@@ -182,5 +182,308 @@
   {
     "id": "telegram", "name": "Telegram bot", "nameRu": "Telegram-бот", "category": "service", "sim": "service",
     "pins": []
+  },
+  {
+    "id": "potentiometer", "name": "Potentiometer 10 kΩ", "nameRu": "Потенциометр 10 кОм", "category": "input", "sim": "sensor",
+    "pins": [
+      {"id": "VCC", "label": "VCC", "kind": "power", "v": 3.3, "side": "r", "vMin": 1.8, "vMax": 5.5},
+      {"id": "SIG", "label": "SIG", "kind": "io", "v": 3.3, "output": true, "funcs": ["AOUT"], "side": "r"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "r"}
+    ],
+    "quantities": [{"id": "position", "unit": "%", "min": 0, "max": 100, "default": 50}],
+    "bomNote": "The wiper gives 0…VCC: power it from 3.3 V for an ESP or a Pico ADC input",
+    "bomNoteRu": "Средний вывод даёт от 0 до VCC: для АЦП ESP или Pico питайте от 3,3 В"
+  },
+  {
+    "id": "ldr", "name": "Light sensor (photoresistor module)", "nameRu": "Датчик освещённости (фоторезистор)", "category": "sensor", "sim": "threshold",
+    "pins": [
+      {"id": "VCC", "label": "VCC", "kind": "power", "v": 3.3, "side": "r", "vMin": 3.3, "vMax": 5.5},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "r"},
+      {"id": "DO", "label": "DO", "kind": "io", "v": 3.3, "output": true, "side": "r"},
+      {"id": "AO", "label": "AO", "kind": "io", "v": 3.3, "output": true, "funcs": ["AOUT"], "side": "r"}
+    ],
+    "supplyMa": 3,
+    "quantities": [{"id": "light", "unit": "lx", "min": 0, "max": 2000, "default": 300}],
+    "props": {"threshold": 50},
+    "bomNote": "DO goes high when it is darker than the trimmer setting; AO is the light level",
+    "bomNoteRu": "DO — 1, когда темнее порога, заданного подстроечником; AO — уровень освещённости"
+  },
+  {
+    "id": "mq2", "name": "Gas and smoke sensor MQ-2", "nameRu": "Датчик газа и дыма MQ-2", "category": "sensor", "sim": "threshold",
+    "pins": [
+      {"id": "AO", "label": "AOUT", "kind": "io", "v": 5, "output": true, "funcs": ["AOUT"], "side": "r"},
+      {"id": "DO", "label": "DOUT", "kind": "io", "v": 5, "output": true, "side": "r"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "r"},
+      {"id": "VCC", "label": "VCC", "kind": "power", "v": 5, "side": "r", "vMin": 4.9, "vMax": 5.1}
+    ],
+    "supplyMa": 160,
+    "quantities": [{"id": "gas", "unit": "ppm", "min": 0, "max": 10000, "default": 300}],
+    "props": {"threshold": 1000},
+    "bomNote": "The heater needs 5 V and warms up for a minute or two; DO goes low above the trimmer threshold. AO and DO are 5 V signals: a 3.3 V board reads them through a divider",
+    "bomNoteRu": "Нагревателю нужно 5 В, он прогревается минуту-две; DO становится 0 выше порога подстроечника. AO и DO — сигналы 5 В: плата на 3,3 В читает их через делитель"
+  },
+  {
+    "id": "mq135", "name": "Air quality sensor MQ-135", "nameRu": "Датчик качества воздуха MQ-135", "category": "sensor", "sim": "threshold",
+    "pins": [
+      {"id": "AO", "label": "AOUT", "kind": "io", "v": 5, "output": true, "funcs": ["AOUT"], "side": "r"},
+      {"id": "DO", "label": "DOUT", "kind": "io", "v": 5, "output": true, "side": "r"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "r"},
+      {"id": "VCC", "label": "VCC", "kind": "power", "v": 5, "side": "r", "vMin": 4.9, "vMax": 5.1}
+    ],
+    "supplyMa": 160,
+    "quantities": [{"id": "air", "unit": "ppm", "min": 300, "max": 5000, "default": 600}],
+    "props": {"threshold": 1500},
+    "bomNote": "Reacts to CO₂, ammonia, alcohol and smoke together: the reading is a rough CO₂ equivalent after calibration in fresh air. 5 V outputs: read them through a divider on a 3.3 V board",
+    "bomNoteRu": "Реагирует сразу на CO₂, аммиак, спирт и дым: показание — примерный эквивалент CO₂ после калибровки на свежем воздухе. Выходы 5 В: на плате 3,3 В — через делитель"
+  },
+  {
+    "id": "divider", "name": "Voltage divider 5 V → 3.3 V (10 kΩ + 20 kΩ)", "nameRu": "Делитель 5 В → 3,3 В (10 кОм + 20 кОм)", "category": "power", "sim": "divider",
+    "pins": [
+      {"id": "IN", "label": "IN 5V", "kind": "io", "v": 5, "side": "l"},
+      {"id": "OUT", "label": "OUT 3.3V", "kind": "io", "v": 3.3, "output": true, "side": "r"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "r"}
+    ],
+    "bomNote": "Two resistors: 10 kΩ from IN to OUT, 20 kΩ from OUT to GND. For signals into a 3.3 V pin, not for power",
+    "bomNoteRu": "Два резистора: 10 кОм от IN к OUT, 20 кОм от OUT к GND. Для сигналов на вывод 3,3 В, не для питания"
+  },
+  {
+    "id": "reed", "name": "Reed switch (door / window)", "nameRu": "Геркон (дверь или окно)", "category": "input", "sim": "switch",
+    "pins": [
+      {"id": "SIG", "label": "SIG", "kind": "io", "v": 3.3, "side": "r"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "r"}
+    ],
+    "props": {"closed": true},
+    "bomNote": "Closed while the magnet is near (door shut); wired between a GPIO with pull-up and GND",
+    "bomNoteRu": "Замкнут, пока рядом магнит (дверь закрыта); подключается между GPIO с подтяжкой и GND"
+  },
+  {
+    "id": "float", "name": "Float level switch", "nameRu": "Поплавковый датчик уровня", "category": "input", "sim": "switch",
+    "pins": [
+      {"id": "SIG", "label": "SIG", "kind": "io", "v": 3.3, "side": "r"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "r"}
+    ],
+    "props": {"closed": false},
+    "bomNote": "Closes when the water lifts the float; wired between a GPIO with pull-up and GND",
+    "bomNoteRu": "Замыкается, когда вода поднимает поплавок; подключается между GPIO с подтяжкой и GND"
+  },
+  {
+    "id": "ttp223", "name": "Touch button TTP223", "nameRu": "Сенсорная кнопка TTP223", "category": "input", "sim": "pir",
+    "pins": [
+      {"id": "VCC", "label": "VCC", "kind": "power", "v": 3.3, "side": "r", "vMin": 2.0, "vMax": 5.5},
+      {"id": "OUT", "label": "I/O", "kind": "io", "v": 3.3, "output": true, "side": "r"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "r"}
+    ],
+    "supplyMa": 1,
+    "quantities": [{"id": "touch", "unit": "", "min": 0, "max": 1, "default": 0}],
+    "bomNote": "OUT is high while touched (as shipped); the output follows VCC, so power it from 3.3 V",
+    "bomNoteRu": "OUT — 1, пока касаются (по умолчанию); уровень выхода равен VCC, поэтому питайте от 3,3 В"
+  },
+  {
+    "id": "ws2812", "name": "LED strip WS2812B, 8 LEDs", "nameRu": "Адресная лента WS2812B, 8 светодиодов", "category": "output", "sim": "pixels",
+    "pins": [
+      {"id": "VCC", "label": "VCC", "kind": "power", "v": 5, "side": "l", "vMin": 3.5, "vMax": 5.3},
+      {"id": "DIN", "label": "DIN", "kind": "io", "v": 3.3, "side": "l"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "l"}
+    ],
+    "supplyMa": 480,
+    "props": {"count": 8},
+    "bomNote": "Up to 60 mA per LED at full white: power it from the supply, not the board. At 5 V the data line wants 3.5 V or more; 3.3 V works on most strips, a level shifter makes it sure",
+    "bomNoteRu": "До 60 мА на светодиод при полном белом: питайте от блока, не от платы. При 5 В линии данных нужно от 3,5 В; 3,3 В хватает большинству лент, преобразователь уровней — надёжнее"
+  },
+  {
+    "id": "tm1637", "name": "4-digit display TM1637", "nameRu": "Индикатор на 4 цифры TM1637", "category": "display", "sim": "display",
+    "pins": [
+      {"id": "CLK", "label": "CLK", "kind": "io", "v": 3.3, "side": "l"},
+      {"id": "DIO", "label": "DIO", "kind": "io", "v": 3.3, "side": "l"},
+      {"id": "VCC", "label": "VCC", "kind": "power", "v": 3.3, "side": "l", "vMin": 3.3, "vMax": 5.5},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "l"}
+    ],
+    "supplyMa": 30
+  },
+  {
+    "id": "lcd2004", "name": "LCD 2004 with I2C backpack", "nameRu": "Дисплей LCD 2004 с I2C-модулем", "category": "display", "sim": "display",
+    "pins": [
+      {"id": "VCC", "label": "VCC", "kind": "power", "v": 5, "side": "l", "vMin": 4.5, "vMax": 5.5},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "l"},
+      {"id": "SDA", "label": "SDA", "kind": "io", "v": 5, "pullup": true, "funcs": ["SDA"], "side": "l"},
+      {"id": "SCL", "label": "SCL", "kind": "io", "v": 5, "pullup": true, "funcs": ["SCL"], "side": "l"}
+    ],
+    "supplyMa": 30,
+    "i2c": [39, 63]
+  },
+  {
+    "id": "hx711", "name": "Scale: load cell 5 kg + HX711", "nameRu": "Весы: тензодатчик 5 кг + HX711", "category": "sensor", "sim": "sensor",
+    "pins": [
+      {"id": "VCC", "label": "VCC", "kind": "power", "v": 3.3, "side": "l", "vMin": 2.6, "vMax": 5.5},
+      {"id": "DT", "label": "DT", "kind": "io", "v": 3.3, "output": true, "side": "l"},
+      {"id": "SCK", "label": "SCK", "kind": "io", "v": 3.3, "side": "l"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "l"}
+    ],
+    "supplyMa": 2,
+    "quantities": [{"id": "weight", "unit": "g", "min": 0, "max": 5000, "default": 0}],
+    "bomNote": "Calibrate once with a known weight: the code has the scale factor to set",
+    "bomNoteRu": "Один раз откалибруйте известным грузом: в коде есть коэффициент, который нужно подобрать"
+  },
+  {
+    "id": "ina219", "name": "Current and voltage sensor INA219 (I2C)", "nameRu": "Датчик тока и напряжения INA219 (I2C)", "category": "sensor", "sim": "shunt",
+    "pins": [
+      {"id": "VCC", "label": "VCC", "kind": "power", "v": 3.3, "side": "l", "vMin": 3.0, "vMax": 5.5},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "l"},
+      {"id": "SCL", "label": "SCL", "kind": "io", "v": 3.3, "funcs": ["SCL"], "side": "l"},
+      {"id": "SDA", "label": "SDA", "kind": "io", "v": 3.3, "funcs": ["SDA"], "side": "l"},
+      {"id": "VIN+", "label": "VIN+", "kind": "power", "funcs": ["CONTACT"], "side": "r"},
+      {"id": "VIN-", "label": "VIN−", "kind": "power", "funcs": ["CONTACT"], "side": "r"}
+    ],
+    "supplyMa": 1,
+    "i2c": [64, 65, 68, 69],
+    "quantities": [{"id": "voltage", "unit": "V", "min": 0, "max": 26, "default": 5}, {"id": "current", "unit": "mA", "min": -3200, "max": 3200, "default": 120}],
+    "bomNote": "Goes in series with the load: supply + to VIN+, VIN− to the load. 0.1 Ω shunt, up to 3.2 A and 26 V",
+    "bomNoteRu": "Ставится последовательно с нагрузкой: + питания на VIN+, VIN− к нагрузке. Шунт 0,1 Ом, до 3,2 А и 26 В"
+  },
+  {
+    "id": "ads1115", "name": "ADC ADS1115, 4 channels (I2C)", "nameRu": "АЦП ADS1115, 4 канала (I2C)", "category": "input", "sim": "adc",
+    "pins": [
+      {"id": "VDD", "label": "VDD", "kind": "power", "v": 3.3, "side": "l", "vMin": 2.0, "vMax": 5.5},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "l"},
+      {"id": "SCL", "label": "SCL", "kind": "io", "v": 3.3, "funcs": ["SCL"], "side": "l"},
+      {"id": "SDA", "label": "SDA", "kind": "io", "v": 3.3, "funcs": ["SDA"], "side": "l"},
+      {"id": "A0", "label": "A0", "kind": "io", "v": 3.3, "funcs": ["AIN"], "side": "r"},
+      {"id": "A1", "label": "A1", "kind": "io", "v": 3.3, "funcs": ["AIN"], "side": "r"},
+      {"id": "A2", "label": "A2", "kind": "io", "v": 3.3, "funcs": ["AIN"], "side": "r"},
+      {"id": "A3", "label": "A3", "kind": "io", "v": 3.3, "funcs": ["AIN"], "side": "r"}
+    ],
+    "supplyMa": 1,
+    "i2c": [72, 73, 74, 75],
+    "bomNote": "Gives a Raspberry Pi analog inputs. Inputs must stay between GND and VDD; ADDR is tied to GND on most boards (0x48)",
+    "bomNoteRu": "Даёт Raspberry Pi аналоговые входы. Напряжение на входах — от GND до VDD; ADDR на большинстве плат соединён с GND (0x48)"
+  },
+  {
+    "id": "rc522", "name": "RFID reader RC522 (13.56 MHz, SPI)", "nameRu": "RFID-считыватель RC522 (13,56 МГц, SPI)", "category": "input", "sim": "rfid",
+    "pins": [
+      {"id": "SDA", "label": "SDA", "kind": "io", "v": 3.3, "funcs": ["CS"], "side": "l"},
+      {"id": "SCK", "label": "SCK", "kind": "io", "v": 3.3, "funcs": ["SCK"], "side": "l"},
+      {"id": "MOSI", "label": "MOSI", "kind": "io", "v": 3.3, "funcs": ["MOSI"], "side": "l"},
+      {"id": "MISO", "label": "MISO", "kind": "io", "v": 3.3, "output": true, "funcs": ["MISO"], "side": "l"},
+      {"id": "IRQ", "label": "IRQ", "kind": "io", "v": 3.3, "output": true, "side": "l"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "l"},
+      {"id": "RST", "label": "RST", "kind": "io", "v": 3.3, "side": "l"},
+      {"id": "3V3", "label": "3.3V", "kind": "power", "v": 3.3, "side": "l", "vMin": 3.0, "vMax": 3.6}
+    ],
+    "supplyMa": 26,
+    "props": {"cards": ["584190971230"]},
+    "bomNote": "3.3 V only. On a Raspberry Pi: SDA to GPIO8 (CE0), SCK GPIO11, MOSI GPIO10, MISO GPIO9, RST GPIO25; enable SPI in raspi-config",
+    "bomNoteRu": "Только 3,3 В. На Raspberry Pi: SDA к GPIO8 (CE0), SCK — GPIO11, MOSI — GPIO10, MISO — GPIO9, RST — GPIO25; включите SPI в raspi-config"
+  },
+  {
+    "id": "l298n", "name": "Motor driver L298N (2 DC motors)", "nameRu": "Драйвер моторов L298N (2 мотора)", "category": "output", "sim": "driver",
+    "pins": [
+      {"id": "VS", "label": "12V", "kind": "power", "v": 12, "side": "l", "vMin": 5, "vMax": 35},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "l"},
+      {"id": "V5", "label": "5V", "kind": "power", "v": 5, "funcs": ["AUX"], "side": "l"},
+      {"id": "ENA", "label": "ENA", "kind": "io", "v": 5, "side": "l"},
+      {"id": "IN1", "label": "IN1", "kind": "io", "v": 5, "side": "l"},
+      {"id": "IN2", "label": "IN2", "kind": "io", "v": 5, "side": "l"},
+      {"id": "IN3", "label": "IN3", "kind": "io", "v": 5, "side": "l"},
+      {"id": "IN4", "label": "IN4", "kind": "io", "v": 5, "side": "l"},
+      {"id": "ENB", "label": "ENB", "kind": "io", "v": 5, "side": "l"},
+      {"id": "OUT1", "label": "OUT1", "kind": "power", "funcs": ["MOTOR"], "side": "r"},
+      {"id": "OUT2", "label": "OUT2", "kind": "power", "funcs": ["MOTOR"], "side": "r"},
+      {"id": "OUT3", "label": "OUT3", "kind": "power", "funcs": ["MOTOR"], "side": "r"},
+      {"id": "OUT4", "label": "OUT4", "kind": "power", "funcs": ["MOTOR"], "side": "r"}
+    ],
+    "supplyMa": 36,
+    "bomNote": "Logic inputs accept 3.3 V. Take the ENA/ENB jumpers off to set the speed by PWM. The driver drops about 2 V: a 7.4 V pack gives the motors about 5 V",
+    "bomNoteRu": "Входы управления понимают 3,3 В. Снимите перемычки ENA/ENB, чтобы задавать скорость ШИМ. Драйвер теряет около 2 В: от 7,4 В моторам достаётся около 5 В"
+  },
+  {
+    "id": "dc-motor", "name": "DC gear motor (TT, 3–6 V)", "nameRu": "Мотор-редуктор (TT, 3–6 В)", "category": "output", "sim": "motor",
+    "pins": [
+      {"id": "M1", "label": "M1", "kind": "power", "funcs": ["MOTOR"], "side": "l"},
+      {"id": "M2", "label": "M2", "kind": "power", "funcs": ["MOTOR"], "side": "l"}
+    ],
+    "supplyMa": 250,
+    "bomNote": "Driven by a motor driver, never from a GPIO",
+    "bomNoteRu": "Подключается через драйвер, никогда к GPIO"
+  },
+  {
+    "id": "stepper", "name": "Stepper motor 28BYJ-48 with ULN2003 board", "nameRu": "Шаговый мотор 28BYJ-48 с платой ULN2003", "category": "output", "sim": "stepper",
+    "pins": [
+      {"id": "IN1", "label": "IN1", "kind": "io", "v": 3.3, "side": "l"},
+      {"id": "IN2", "label": "IN2", "kind": "io", "v": 3.3, "side": "l"},
+      {"id": "IN3", "label": "IN3", "kind": "io", "v": 3.3, "side": "l"},
+      {"id": "IN4", "label": "IN4", "kind": "io", "v": 3.3, "side": "l"},
+      {"id": "VCC", "label": "VCC", "kind": "power", "v": 5, "side": "l", "vMin": 4.5, "vMax": 5.5},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "l"}
+    ],
+    "supplyMa": 240,
+    "quantities": [{"id": "angle", "unit": "°", "min": 0, "max": 360, "default": 0}],
+    "bomNote": "2048 steps per turn in full steps (4096 in half steps). Power the ULN2003 from 5 V, not from the board's 3.3 V",
+    "bomNoteRu": "2048 шагов на оборот полным шагом (4096 полушагом). Плату ULN2003 питайте от 5 В, не от 3,3 В платы"
+  },
+  {
+    "id": "fan", "name": "Fan 5 V (through the relay)", "nameRu": "Вентилятор 5 В (через реле)", "category": "output", "sim": "load",
+    "pins": [
+      {"id": "VCC", "label": "+", "kind": "power", "v": 5, "side": "l", "vMin": 4, "vMax": 6},
+      {"id": "GND", "label": "−", "kind": "ground", "side": "l"}
+    ],
+    "supplyMa": 150
+  },
+  {
+    "id": "lock", "name": "Solenoid lock 12 V (through the relay)", "nameRu": "Электрозамок 12 В (через реле)", "category": "output", "sim": "load",
+    "pins": [
+      {"id": "VCC", "label": "+", "kind": "power", "v": 12, "side": "l", "vMin": 10.8, "vMax": 13.2},
+      {"id": "GND", "label": "−", "kind": "ground", "side": "l"}
+    ],
+    "supplyMa": 600,
+    "bomNote": "Open while powered; keep it on for a few seconds only. A diode across the coil protects the relay contacts",
+    "bomNoteRu": "Открыт, пока подано питание; держите включённым лишь несколько секунд. Диод параллельно катушке бережёт контакты реле"
+  },
+  {
+    "id": "heater", "name": "Heating pad 12 V 10 W (through the relay)", "nameRu": "Нагреватель 12 В 10 Вт (через реле)", "category": "output", "sim": "load",
+    "pins": [
+      {"id": "VCC", "label": "+", "kind": "power", "v": 12, "side": "l", "vMin": 10.8, "vMax": 13.2},
+      {"id": "GND", "label": "−", "kind": "ground", "side": "l"}
+    ],
+    "supplyMa": 830
+  },
+  {
+    "id": "grow-light", "name": "Grow light strip 12 V (through the relay)", "nameRu": "Фитолента 12 В (через реле)", "category": "output", "sim": "load",
+    "pins": [
+      {"id": "VCC", "label": "+", "kind": "power", "v": 12, "side": "l", "vMin": 11, "vMax": 13},
+      {"id": "GND", "label": "−", "kind": "ground", "side": "l"}
+    ],
+    "supplyMa": 1000
+  },
+  {
+    "id": "psu-12v", "name": "Power supply 12 V 5 A", "nameRu": "Блок питания 12 В 5 А", "category": "power", "sim": "source",
+    "pins": [
+      {"id": "V12", "label": "+12V", "kind": "power", "v": 12, "source": true, "side": "r"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "r"}
+    ],
+    "source": {"v": 12, "maxMa": 5000}
+  },
+  {
+    "id": "rcwl1601", "name": "Ultrasonic distance RCWL-1601 (3.3 V)", "nameRu": "Дальномер RCWL-1601 (3,3 В)", "category": "sensor", "sim": "sensor",
+    "pins": [
+      {"id": "VCC", "label": "VCC", "kind": "power", "v": 3.3, "side": "r", "vMin": 2.8, "vMax": 5.5},
+      {"id": "TRIG", "label": "TRIG", "kind": "io", "v": 3.3, "side": "r"},
+      {"id": "ECHO", "label": "ECHO", "kind": "io", "v": 3.3, "output": true, "side": "r"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "r"}
+    ],
+    "supplyMa": 3,
+    "quantities": [{"id": "distance", "unit": "cm", "min": 2, "max": 450, "default": 100}],
+    "bomNote": "Pin-compatible with the HC-SR04, but ECHO follows VCC: at 3.3 V it is safe for an ESP or a Pi",
+    "bomNoteRu": "Совместим по выводам с HC-SR04, но уровень ECHO равен VCC: от 3,3 В он безопасен для ESP и Pi"
+  },
+  {
+    "id": "buzzer-module", "name": "Active buzzer module (with transistor)", "nameRu": "Модуль пищалки (с транзистором)", "category": "output", "sim": "buzzer",
+    "pins": [
+      {"id": "VCC", "label": "VCC", "kind": "power", "v": 5, "vMin": 3.3, "vMax": 5.5, "side": "l"},
+      {"id": "SIG", "label": "I/O", "kind": "io", "v": 3.3, "side": "l"},
+      {"id": "GND", "label": "GND", "kind": "ground", "side": "l"}
+    ],
+    "supplyMa": 30, "gpioLoadMa": 1,
+    "bomNote": "The transistor takes the buzzer's current from VCC, the pin only switches it. This one sounds on a high level; modules marked low-level trigger work the other way round",
+    "bomNoteRu": "Ток пищалки идёт от VCC через транзистор, вывод только управляет. Этот звучит от высокого уровня; модули с пометкой low level trigger — наоборот"
   }
 ]

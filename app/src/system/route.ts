@@ -29,15 +29,21 @@ export interface Job {
   id: string;
   a: Term;
   b: Term;
+  /** Points the user pinned the wire to, in order from `a`. */
+  via?: Pt[];
 }
 
 /** Clearance kept around parts, px. */
 export const CLEAR = 14;
+/** Wires of different nets keep at least this far apart where they run side by side, px. */
+export const SPACING = 7;
 /** Spacing of the free lines wires may run along, px. */
 const STEP = 14;
 const BEND = 36;
 const ALONG = 30;
 const NEAR = 2.5;
+/** Running closer than SPACING to a laid wire costs this much per px. */
+const TIGHT = 24;
 const CROSS = 10;
 
 const DX: Record<Dir, number> = { l: -1, r: 1, u: 0, d: 0 };
@@ -179,20 +185,41 @@ function search(
   margin: number,
   forbid: Pt[],
 ): Pt[] | null {
-  const x0 = Math.min(s.x, t.x) - margin;
-  const x1 = Math.max(s.x, t.x) + margin;
-  const y0 = Math.min(s.y, t.y) - margin;
-  const y1 = Math.max(s.y, t.y) + margin;
+  let x0 = Math.min(s.x, t.x) - margin;
+  let x1 = Math.max(s.x, t.x) + margin;
+  let y0 = Math.min(s.y, t.y) - margin;
+  let y1 = Math.max(s.y, t.y) + margin;
   const obs = obstacles.filter((r) => r.x < x1 && r.x + r.w > x0 && r.y < y1 && r.y + r.h > y0);
+  // Room to go round whatever the window cuts through, with lanes to spare beside it.
+  for (const r of obs) {
+    x0 = Math.min(x0, r.x - 3 * SPACING);
+    x1 = Math.max(x1, r.x + r.w + 3 * SPACING);
+    y0 = Math.min(y0, r.y - 3 * SPACING);
+    y1 = Math.max(y1, r.y + r.h + 3 * SPACING);
+  }
+  // Lanes beside the wires already laid, so a wire can pass them at the right spacing.
+  const lanes = (keys: number[], lo: number, hi: number) =>
+    keys
+      .filter((k) => k > lo - 2 * SPACING && k < hi + 2 * SPACING)
+      .flatMap((k) => [k - 2 * SPACING, k - SPACING, k + SPACING, k + 2 * SPACING])
+      .filter((k) => k > lo && k < hi);
   const xs = lines(
     [s.x, t.x],
-    obs.flatMap((r) => [r.x, r.x + r.w]),
+    [
+      ...obs.flatMap((r) => [r.x, r.x + r.w, r.x - SPACING, r.x - 2 * SPACING]),
+      ...obs.flatMap((r) => [r.x + r.w + SPACING, r.x + r.w + 2 * SPACING]),
+      ...lanes(used.vKeys, x0, x1),
+    ],
     x0,
     x1,
   );
   const ys = lines(
     [s.y, t.y],
-    obs.flatMap((r) => [r.y, r.y + r.h]),
+    [
+      ...obs.flatMap((r) => [r.y, r.y + r.h, r.y - SPACING, r.y - 2 * SPACING]),
+      ...obs.flatMap((r) => [r.y + r.h + SPACING, r.y + r.h + 2 * SPACING]),
+      ...lanes(used.hKeys, y0, y1),
+    ],
     y0,
     y1,
   );
@@ -223,7 +250,8 @@ function search(
   };
   // Laid wires near each line.
   const near = (keys: number[], vals: number[]) =>
-    vals.map((c) => keys.filter((k) => Math.abs(k - c) < 8 && Math.abs(k - c) > 0.25));
+    vals.map((c) => keys.filter((k) => Math.abs(k - c) < 10 && Math.abs(k - c) > 0.25));
+  const nearCost = (k: number, c: number) => (Math.abs(k - c) < SPACING ? TIGHT : NEAR);
   const nearH = near(used.hKeys, ys);
   const nearV = near(used.vKeys, xs);
 
@@ -270,12 +298,14 @@ function search(
       if (DY[dir] === 0) {
         const y = Math.round(ys[j] * 2) / 2;
         cost += ALONG * overlap(used.h.get(y), xs[i], xs[i2]);
-        for (const k of nearH[j]) cost += NEAR * overlap(used.h.get(k), xs[i], xs[i2]);
+        for (const k of nearH[j])
+          cost += nearCost(k, ys[j]) * overlap(used.h.get(k), xs[i], xs[i2]);
         if (covers(used.v.get(Math.round(xs[i2] * 2) / 2), ys[j])) cost += CROSS;
       } else {
         const x = Math.round(xs[i] * 2) / 2;
         cost += ALONG * overlap(used.v.get(x), ys[j], ys[j2]);
-        for (const k of nearV[i]) cost += NEAR * overlap(used.v.get(k), ys[j], ys[j2]);
+        for (const k of nearV[i])
+          cost += nearCost(k, xs[i]) * overlap(used.v.get(k), ys[j], ys[j2]);
         if (covers(used.h.get(Math.round(ys[j2] * 2) / 2), xs[i])) cost += CROSS;
       }
       const ns = c2 * 4 + nd;
@@ -340,6 +370,35 @@ export function quickPath(a: Term, b: Term): Pt[] {
 const length = (pts: Pt[]) =>
   pts.slice(1).reduce((s, p, i) => s + Math.abs(p.x - pts[i].x) + Math.abs(p.y - pts[i].y), 0);
 
+/** The way a path last ran, at its end. */
+function lastDir(pts: Pt[], fallback: Dir): Dir {
+  for (let i = pts.length - 1; i > 0; i--) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    if (Math.abs(a.x - b.x) > 0.01) return b.x > a.x ? "r" : "l";
+    if (Math.abs(a.y - b.y) > 0.01) return b.y > a.y ? "d" : "u";
+  }
+  return fallback;
+}
+
+/** From one exit to the other through the user's points, a search for each stretch. */
+function viaSearch(j: Job, obstacles: Rect[], used: Used, forbid: Pt[]): Pt[] | null {
+  const stops = [j.a.exit, ...(j.via ?? []), j.b.exit];
+  let dir = j.a.dir;
+  const out: Pt[] = [];
+  for (let k = 1; k < stops.length; k++) {
+    const s = stops[k - 1];
+    const t = stops[k];
+    const leg = search(s, t, dir, obstacles, used, 160, forbid) ??
+      search(s, t, dir, obstacles, used, 600, forbid) ??
+        // Nothing round: straight across in two stretches (the user put the point there).
+        [s, { x: t.x, y: s.y }, t];
+    out.push(...(out.length ? leg.slice(1) : leg));
+    dir = lastDir(leg, dir);
+  }
+  return out;
+}
+
 /** Routes every wire; shorter wires first, each keeping clear of those before it. */
 export function routeAll(jobs: Job[], obstacles: Rect[]): Map<string, Pt[]> {
   const out = new Map<string, Pt[]>();
@@ -361,8 +420,7 @@ export function routeAll(jobs: Job[], obstacles: Rect[]): Map<string, Pt[]> {
     const forbid = terms
       .filter((t) => !same(t.pin, j.a.pin) && !same(t.pin, j.b.pin))
       .map((t) => t.exit);
-    let mid = search(j.a.exit, j.b.exit, j.a.dir, obstacles, used, 160, forbid);
-    if (!mid) mid = search(j.a.exit, j.b.exit, j.a.dir, obstacles, used, 600, forbid);
+    const mid = viaSearch(j, obstacles, used, forbid);
     const pts = mid
       ? simplify([...stub(j.a), ...mid, ...stub(j.b).reverse()])
       : quickPath(j.a, j.b);

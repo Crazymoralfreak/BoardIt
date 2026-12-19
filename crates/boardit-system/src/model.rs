@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// 2: parts are drawn at their real size; a layout saved as format 1 is rearranged when opened.
-pub const FORMAT: u32 = 2;
+pub const FORMAT: u32 = 3;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -25,6 +25,121 @@ pub struct System {
     pub links: Vec<Link>,
     #[serde(default)]
     pub rules: Vec<Rule>,
+    /// Code the user changed by hand, by controller node id. Format 3.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub code: BTreeMap<String, CodeEdit>,
+    /// How the emulation starts: the hour of the day and the sensor scenarios. Format 3.
+    #[serde(default, skip_serializing_if = "SimSetup::is_empty")]
+    pub sim: SimSetup,
+    /// Wires the user ticked off in the step-by-step assembly. Format 3.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub built: BTreeSet<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SimSetup {
+    /// Hour of the day at the start, for rules that only run at some hours (12 when absent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_hour: Option<f64>,
+    /// Sensor readings over time: node id → quantity → scenario.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub scenarios: BTreeMap<String, BTreeMap<String, Scenario>>,
+}
+
+impl SimSetup {
+    pub fn is_empty(&self) -> bool {
+        self.start_hour.is_none() && self.scenarios.is_empty()
+    }
+}
+
+/// How a sensor reading changes in the emulation.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum Scenario {
+    /// From `from` to `to` in a straight line over `ms`, then stays.
+    Line { from: f64, to: f64, ms: u64 },
+    /// A day: lowest (`from`) at the start, highest (`to`) half a period later.
+    Day {
+        from: f64,
+        to: f64,
+        #[serde(default = "day_ms")]
+        ms: u64,
+    },
+    /// Square steps: `from` for `ms`, then `to` for `ms`, and so on.
+    Steps { from: f64, to: f64, ms: u64 },
+    /// Wanders around `from` by up to `to`, a new value every `ms`.
+    Noise { from: f64, to: f64, ms: u64 },
+    /// Straight lines between points: [time in ms, value].
+    Points { points: Vec<(u64, f64)> },
+}
+
+fn day_ms() -> u64 {
+    86_400_000
+}
+
+impl Scenario {
+    /// The reading at `t` ms after the start.
+    pub fn at(&self, t: u64) -> f64 {
+        match *self {
+            Scenario::Line { from, to, ms } => {
+                if ms == 0 || t >= ms {
+                    to
+                } else {
+                    from + (to - from) * t as f64 / ms as f64
+                }
+            }
+            Scenario::Day { from, to, ms } => {
+                let ph = (t % ms.max(1)) as f64 / ms.max(1) as f64;
+                let mid = (from + to) / 2.0;
+                mid - (to - from) / 2.0 * (ph * std::f64::consts::TAU).cos()
+            }
+            Scenario::Steps { from, to, ms } => {
+                if (t / ms.max(1)).is_multiple_of(2) {
+                    from
+                } else {
+                    to
+                }
+            }
+            Scenario::Noise { from, to, ms } => {
+                // The same wander every run: a hash of the step number.
+                let k = t / ms.max(1);
+                let mut x = k.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0xD1B5_4A32_D192_ED03;
+                x ^= x >> 29;
+                x = x.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+                x ^= x >> 32;
+                let u = (x % 10_000) as f64 / 10_000.0 * 2.0 - 1.0;
+                from + to * u
+            }
+            Scenario::Points { ref points } => {
+                let Some(first) = points.first() else {
+                    return 0.0;
+                };
+                if t <= first.0 {
+                    return first.1;
+                }
+                for w in points.windows(2) {
+                    let (a, b) = (w[0], w[1]);
+                    if t <= b.0 {
+                        let span = (b.0 - a.0).max(1) as f64;
+                        return a.1 + (b.1 - a.1) * (t - a.0) as f64 / span;
+                    }
+                }
+                points.last().map_or(0.0, |p| p.1)
+            }
+        }
+    }
+}
+
+/// A controller's program as the user edited it.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CodeEdit {
+    pub text: String,
+    /// The generated program the edit started from: when the canvas makes a different one,
+    /// the user is told that the wiring or the rules changed since.
+    #[serde(default)]
+    pub base: String,
 }
 
 fn is_zero(v: &u16) -> bool {
@@ -81,6 +196,9 @@ pub struct Wire {
     pub points: Vec<(f64, f64)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// A part's leg pushed into a breadboard hole: a connection with no wire to draw.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub plug: bool,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -114,7 +232,40 @@ pub struct Rule {
     #[serde(default)]
     pub name: String,
     pub when: Trigger,
+    /// Only when all of these hold (checked when the trigger fires). Format 3.
+    #[serde(default, rename = "if", skip_serializing_if = "Vec::is_empty")]
+    pub only_if: Vec<Cond>,
     pub then: Vec<Action>,
+}
+
+/// A condition a rule checks before it acts.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum Cond {
+    /// A sensor's reading is above and/or below a value.
+    Sensor {
+        sensor: String,
+        quantity: String,
+        #[serde(default)]
+        above: Option<f64>,
+        #[serde(default)]
+        below: Option<f64>,
+    },
+    /// A pin of the controller reads this level.
+    Pin { pin: String, level: bool },
+    /// The time of day is from `from` (inclusive) to `to` (exclusive) hours; over midnight
+    /// when `from` > `to`.
+    Hours { from: u8, to: u8 },
+}
+
+impl Cond {
+    pub fn hours_hold(from: u8, to: u8, hour: u8) -> bool {
+        if from <= to {
+            hour >= from && hour < to
+        } else {
+            hour >= from || hour < to
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -154,6 +305,15 @@ pub enum Trigger {
         #[serde(default)]
         payload: String,
     },
+    /// A card is held to an RFID reader: one of `cards` (any card when empty), or with
+    /// `other` any card that is not one of them.
+    Card {
+        sensor: String,
+        #[serde(default)]
+        cards: Vec<String>,
+        #[serde(default)]
+        other: bool,
+    },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -192,6 +352,28 @@ pub enum Action {
     Log {
         text: String,
     },
+    /// PWM on a pin: LED brightness, motor speed. `duty` is 0…100, or text with a sensor
+    /// reading such as "{position}". Format 3.
+    Pwm {
+        pin: String,
+        duty: Value,
+        #[serde(default)]
+        after_ms: u64,
+    },
+    /// The colour of an addressable LED strip, "#rrggbb" ("#000000" is off).
+    Pixels {
+        target: String,
+        color: String,
+        #[serde(default)]
+        after_ms: u64,
+    },
+    /// Turn a stepper motor by this many steps (2048 a turn; negative turns back).
+    Step {
+        target: String,
+        steps: i64,
+        #[serde(default)]
+        after_ms: u64,
+    },
 }
 
 impl Action {
@@ -201,7 +383,10 @@ impl Action {
             | Action::Toggle { after_ms, .. }
             | Action::Publish { after_ms, .. }
             | Action::Send { after_ms, .. }
-            | Action::Value { after_ms, .. } => *after_ms,
+            | Action::Value { after_ms, .. }
+            | Action::Pwm { after_ms, .. }
+            | Action::Pixels { after_ms, .. }
+            | Action::Step { after_ms, .. } => *after_ms,
             Action::Log { .. } => 0,
         }
     }

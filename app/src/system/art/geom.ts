@@ -111,6 +111,65 @@ const WOKWI_PARTS: Record<string, WokwiSpec> = {
     attrs: { pins: "i2c" },
     pins: { GND: [4, 32, "l"], VCC: [4, 41.5, "l"], SDA: [4, 51, "l"], SCL: [4, 60.5, "l"] },
   },
+  lcd2004: {
+    tag: "wokwi-lcd2004",
+    w: 355.47,
+    h: 179.53,
+    attrs: { pins: "i2c" },
+    pins: { GND: [4, 32, "l"], VCC: [4, 41.5, "l"], SDA: [4, 51, "l"], SCL: [4, 60.5, "l"] },
+  },
+  rcwl1601: {
+    tag: "wokwi-hc-sr04",
+    w: 170.08,
+    h: 94.48,
+    pins: {
+      VCC: [71.3, 94.5, "d"],
+      TRIG: [81.3, 94.5, "d"],
+      ECHO: [91.3, 94.5, "d"],
+      GND: [101.3, 94.5, "d"],
+    },
+  },
+  potentiometer: {
+    tag: "wokwi-potentiometer",
+    w: 75.59,
+    h: 75.59,
+    pins: { GND: [29, 68.5, "d"], SIG: [39, 68.5, "d"], VCC: [49, 68.5, "d"] },
+  },
+  ldr: {
+    tag: "wokwi-photoresistor-sensor",
+    w: 173.67,
+    h: 61.48,
+    pins: { VCC: [172, 16, "r"], GND: [172, 26, "r"], DO: [172, 35.8, "r"], AO: [172, 45.5, "r"] },
+  },
+  mq2: {
+    tag: "wokwi-gas-sensor",
+    w: 136.94,
+    h: 62.8,
+    pins: {
+      AO: [137, 16.5, "r"],
+      DO: [137, 26.4, "r"],
+      GND: [137, 36.5, "r"],
+      VCC: [137, 46.2, "r"],
+    },
+  },
+  mq135: {
+    tag: "wokwi-gas-sensor",
+    w: 136.94,
+    h: 62.8,
+    pins: {
+      AO: [137, 16.5, "r"],
+      DO: [137, 26.4, "r"],
+      GND: [137, 36.5, "r"],
+      VCC: [137, 46.2, "r"],
+    },
+  },
+  hx711: {
+    tag: "wokwi-hx711",
+    w: 191.62,
+    h: 101.67,
+    attrs: { type: "5kg" },
+    pins: { GND: [7, 26.5, "l"], DT: [7, 36.3, "l"], SCK: [7, 46.2, "l"], VCC: [7, 55, "l"] },
+  },
   "arduino-uno": {
     tag: "wokwi-arduino-uno",
     w: 274.31,
@@ -233,7 +292,37 @@ interface ModuleSpec {
 /** Five header pins centred on `c` along one axis, pitch 2.54 mm. */
 const row = (c: number, n: number, i: number) => c + (i - (n - 1) / 2) * 2.54;
 
+/** Half-size breadboard, mm: 30 columns at 2.54, rows a–e and f–j, a +/− rail top and bottom. */
+export const BB = {
+  w: 82.3,
+  h: 55.5,
+  col: (c: number) => 4.3 + (c - 1) * 2.54,
+  row: (r: number) => (r < 5 ? 11.6 + r * 2.54 : 29.38 + (r - 5) * 2.54),
+  rail: { tp: 3.5, tn: 6.04, bn: 49.46, bp: 52.0 } as Record<string, number>,
+  /** Rail hole k (1–25): five groups of five, one column apart. */
+  railCol: (k: number) => Math.floor((k - 1) / 5) * 6 + ((k - 1) % 5) + 2,
+};
+
+function breadboardPins(): MPin[] {
+  const pins: MPin[] = [];
+  for (let c = 1; c <= 30; c++)
+    "abcdefghij".split("").forEach((r, i) => {
+      pins.push([`${r}${c}`, `${r}${c}`, BB.col(c), BB.row(i), i < 5 ? "u" : "d"]);
+    });
+  for (const rail of ["tp", "tn", "bn", "bp"])
+    for (let k = 1; k <= 25; k++)
+      pins.push([
+        `${rail}${k}`,
+        `${rail.endsWith("p") ? "+" : "−"}${k}`,
+        BB.col(BB.railCol(k)),
+        BB.rail[rail],
+        rail.startsWith("t") ? "u" : "d",
+      ]);
+  return pins;
+}
+
 const MODULES: Record<string, ModuleSpec> = {
+  breadboard: { draw: "breadboard", w: BB.w, h: BB.h, pins: breadboardPins() },
   relay: {
     draw: "relay",
     w: 50,
@@ -304,6 +393,200 @@ const MODULES: Record<string, ModuleSpec> = {
     h: 26,
     pins: [
       ["V5", "+5V", row(18, 2, 0) - 1.27, 2, "u"],
+      ["GND", "GND", row(18, 2, 1) + 1.27, 2, "u"],
+    ],
+  },
+  divider: {
+    draw: "divider",
+    w: 16,
+    h: 9,
+    pins: [
+      ["IN", "IN 5V", 1.4, 4.5, "l"],
+      ["OUT", "OUT", 14.6, row(4.5, 2, 0), "r"],
+      ["GND", "GND", 14.6, row(4.5, 2, 1), "r"],
+    ],
+  },
+  reed: {
+    draw: "reed",
+    w: 34,
+    h: 8,
+    pins: [
+      ["SIG", "SIG", 1, 4, "l"],
+      ["GND", "GND", 33, 4, "r"],
+    ],
+  },
+  float: {
+    draw: "float",
+    w: 16,
+    h: 34,
+    pins: [
+      ["SIG", "SIG", row(8, 2, 0), 1, "u"],
+      ["GND", "GND", row(8, 2, 1), 1, "u"],
+    ],
+  },
+  ttp223: {
+    draw: "ttp223",
+    w: 15,
+    h: 11,
+    pins: [
+      ["VCC", "VCC", 1.4, row(5.5, 3, 0), "l"],
+      ["OUT", "I/O", 1.4, row(5.5, 3, 1), "l"],
+      ["GND", "GND", 1.4, row(5.5, 3, 2), "l"],
+    ],
+  },
+  "buzzer-module": {
+    draw: "buzzer-module",
+    w: 20,
+    h: 15,
+    pins: [
+      ["VCC", "VCC", 1.4, row(7.5, 3, 0), "l"],
+      ["SIG", "I/O", 1.4, row(7.5, 3, 1), "l"],
+      ["GND", "GND", 1.4, row(7.5, 3, 2), "l"],
+    ],
+  },
+  ws2812: {
+    draw: "ws2812",
+    w: 136,
+    h: 10,
+    pins: [
+      ["VCC", "5V", 1, 2.5, "l"],
+      ["DIN", "DIN", 1, 5, "l"],
+      ["GND", "GND", 1, 7.5, "l"],
+    ],
+  },
+  tm1637: {
+    draw: "tm1637",
+    w: 42,
+    h: 24,
+    pins: [
+      ["CLK", "CLK", 1.4, row(12, 4, 0), "l"],
+      ["DIO", "DIO", 1.4, row(12, 4, 1), "l"],
+      ["VCC", "VCC", 1.4, row(12, 4, 2), "l"],
+      ["GND", "GND", 1.4, row(12, 4, 3), "l"],
+    ],
+  },
+  ina219: {
+    draw: "ina219",
+    w: 25.5,
+    h: 22.5,
+    pins: [
+      ["VCC", "VCC", 1.4, row(11.25, 4, 0), "l"],
+      ["GND", "GND", 1.4, row(11.25, 4, 1), "l"],
+      ["SCL", "SCL", 1.4, row(11.25, 4, 2), "l"],
+      ["SDA", "SDA", 1.4, row(11.25, 4, 3), "l"],
+      ["VIN+", "VIN+", 23.5, 8.5, "r"],
+      ["VIN-", "VIN−", 23.5, 14, "r"],
+    ],
+  },
+  ads1115: {
+    draw: "ads1115",
+    w: 28,
+    h: 18,
+    pins: [
+      ["VDD", "VDD", 1.4, row(9, 4, 0), "l"],
+      ["GND", "GND", 1.4, row(9, 4, 1), "l"],
+      ["SCL", "SCL", 1.4, row(9, 4, 2), "l"],
+      ["SDA", "SDA", 1.4, row(9, 4, 3), "l"],
+      ["A0", "A0", 26.6, row(9, 4, 0), "r"],
+      ["A1", "A1", 26.6, row(9, 4, 1), "r"],
+      ["A2", "A2", 26.6, row(9, 4, 2), "r"],
+      ["A3", "A3", 26.6, row(9, 4, 3), "r"],
+    ],
+  },
+  rc522: {
+    draw: "rc522",
+    w: 40,
+    h: 60,
+    pins: ["SDA", "SCK", "MOSI", "MISO", "IRQ", "GND", "RST", "3V3"].map((id, i): MPin => [
+      id,
+      id === "3V3" ? "3.3V" : id,
+      row(20, 8, i),
+      58.4,
+      "d",
+    ]),
+  },
+  l298n: {
+    draw: "l298n",
+    w: 43,
+    h: 43,
+    pins: [
+      ["OUT1", "OUT1", 1.5, 12, "l"],
+      ["OUT2", "OUT2", 1.5, 17, "l"],
+      ["OUT3", "OUT3", 41.5, 12, "r"],
+      ["OUT4", "OUT4", 41.5, 17, "r"],
+      ["VS", "12V", 6, 41.5, "d"],
+      ["GND", "GND", 11, 41.5, "d"],
+      ["V5", "5V", 16, 41.5, "d"],
+      ...["ENA", "IN1", "IN2", "IN3", "IN4", "ENB"].map((id, i): MPin => [
+        id,
+        id,
+        row(31.5, 6, i),
+        41.2,
+        "d",
+      ]),
+    ],
+  },
+  "dc-motor": {
+    draw: "dc-motor",
+    w: 66,
+    h: 23,
+    pins: [
+      ["M1", "M1", 1, 9.5, "l"],
+      ["M2", "M2", 1, 13.5, "l"],
+    ],
+  },
+  stepper: {
+    draw: "stepper",
+    w: 72,
+    h: 34,
+    pins: [
+      ...["IN1", "IN2", "IN3", "IN4"].map((id, i): MPin => [id, id, 1.4, row(11, 4, i), "l"]),
+      ["VCC", "+5V", 1.4, row(25, 2, 0), "l"],
+      ["GND", "GND", 1.4, row(25, 2, 1), "l"],
+    ],
+  },
+  fan: {
+    draw: "fan",
+    w: 46,
+    h: 40,
+    pins: [
+      ["VCC", "+", 1, 18, "l"],
+      ["GND", "−", 1, 22, "l"],
+    ],
+  },
+  lock: {
+    draw: "lock",
+    w: 60,
+    h: 28,
+    pins: [
+      ["VCC", "+", 1, 12, "l"],
+      ["GND", "−", 1, 16, "l"],
+    ],
+  },
+  heater: {
+    draw: "heater",
+    w: 56,
+    h: 36,
+    pins: [
+      ["VCC", "+", 1, 16, "l"],
+      ["GND", "−", 1, 20, "l"],
+    ],
+  },
+  "grow-light": {
+    draw: "grow-light",
+    w: 104,
+    h: 10,
+    pins: [
+      ["VCC", "+12V", 1, 3.5, "l"],
+      ["GND", "−", 1, 6.5, "l"],
+    ],
+  },
+  "psu-12v": {
+    draw: "psu12",
+    w: 36,
+    h: 26,
+    pins: [
+      ["V12", "+12V", row(18, 2, 0) - 1.27, 2, "u"],
       ["GND", "GND", row(18, 2, 1) + 1.27, 2, "u"],
     ],
   },

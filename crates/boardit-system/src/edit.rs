@@ -92,6 +92,7 @@ pub fn wire(sys: &mut System, lib: &[PartDef], a: &str, b: &str) -> Result<Strin
         b,
         points: vec![],
         color: None,
+        plug: false,
     });
     Ok(id)
 }

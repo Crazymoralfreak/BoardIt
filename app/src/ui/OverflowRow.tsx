@@ -9,6 +9,8 @@ export interface OverflowItem {
   onSelect: () => void;
   /** The selected item always stays in the row. */
   active?: boolean;
+  /** Shown greyed out in the "⋯" menu. */
+  disabled?: boolean;
 }
 
 const MORE_WIDTH = 34;
@@ -155,6 +157,7 @@ export function OverflowRow({
                   key={i.key}
                   role="menuitem"
                   className={i.active ? "on" : ""}
+                  disabled={i.disabled}
                   onClick={() => {
                     setMenu(null);
                     i.onSelect();

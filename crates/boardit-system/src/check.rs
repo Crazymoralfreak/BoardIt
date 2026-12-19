@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::Serialize;
 
-use crate::model::{Action, End, LinkKind, Node, System, Trigger};
+use crate::model::{Action, Cond, End, LinkKind, Node, System, Trigger};
 use crate::nets::Nets;
 use crate::parts::{PartDef, PinDef, PinType};
 
@@ -95,7 +95,9 @@ pub fn rule_outputs(sys: &System) -> BTreeSet<End> {
     let mut v = BTreeSet::new();
     for r in &sys.rules {
         for a in &r.then {
-            if let Action::Set { pin, .. } | Action::Toggle { pin, .. } = a {
+            if let Action::Set { pin, .. } | Action::Toggle { pin, .. } | Action::Pwm { pin, .. } =
+                a
+            {
                 v.insert(end(&r.node, pin));
             }
         }
@@ -143,6 +145,7 @@ pub fn run(sys: &System, lib: &[PartDef]) -> Vec<Finding> {
     currents(&mut c);
     supplies(&mut c);
     esp_pins(&mut c, &outputs);
+    drives(&mut c);
     rules(&mut c);
     let mut out = c.out;
     out.sort_by_key(|a| a.level);
@@ -323,6 +326,119 @@ fn is_contact(p: &PinDef) -> bool {
     p.funcs.iter().any(|f| f == "CONTACT")
 }
 
+/// Power pins that are not a supply input: switch contacts, a driver's motor outputs, a
+/// 5 V regulator output.
+fn is_passive(p: &PinDef) -> bool {
+    p.funcs
+        .iter()
+        .any(|f| f == "CONTACT" || f == "MOTOR" || f == "AUX")
+}
+
+/// Does a part's signal reach this controller: straight, through a voltage divider, or
+/// through an ADC on the controller's I2C bus?
+fn reaches(c: &Ctx, node: &str, ctrl: &str) -> bool {
+    let Some(d) = c.def(node) else { return false };
+    d.pins.iter().filter(|p| p.kind == PinType::Io).any(|p| {
+        c.nets.peers(&end(node, &p.id)).any(|x| {
+            x.node == ctrl
+                || match c.def(&x.node).map(|d| d.sim.as_str()) {
+                    Some("divider") if x.pin == "IN" => {
+                        c.nets.peers(&end(&x.node, "OUT")).any(|y| y.node == ctrl)
+                    }
+                    Some("adc") => c.nets.peers(&end(&x.node, "SDA")).any(|y| y.node == ctrl),
+                    _ => false,
+                }
+        })
+    })
+}
+
+/// Loads on GPIO pins, analog sensors on boards without an ADC, LED strips at 5 V.
+fn drives(c: &mut Ctx) {
+    let ids: Vec<String> = c.sys.nodes.iter().map(|n| n.id.clone()).collect();
+    for id in ids {
+        let Some(def) = c.def(&id) else { continue };
+        let l = c.label(&id);
+        // A motor, a pump, a lock straight on a GPIO pin.
+        if matches!(def.sim.as_str(), "load" | "motor") {
+            for p in def.pins.iter().filter(|p| p.kind == PinType::Power) {
+                let e = end(&id, &p.id);
+                let gpio = c.nets.peers(&e).find(|x| {
+                    c.is_controller(&x.node) && c.pin(x).is_some_and(|q| q.kind == PinType::Io)
+                });
+                if let Some(g) = gpio.cloned() {
+                    let gl = c.pin_label(&g);
+                    c.push((
+                        Level::Error,
+                        "load_on_gpio",
+                        vec![id.clone(), g.node.clone()],
+                        vec![e, g],
+                        format!("{l} is powered from {gl}: a GPIO pin gives a few milliamps and burns out. Switch it with a relay, a MOSFET or a motor driver."),
+                        format!("{l} питается от {gl}: вывод GPIO даёт единицы миллиампер и сгорит. Включайте через реле, MOSFET или драйвер мотора."),
+                    ));
+                }
+            }
+        }
+        // An analog output on a board that has no ADC.
+        for p in def
+            .pins
+            .iter()
+            .filter(|p| p.funcs.iter().any(|f| f == "AOUT"))
+        {
+            let e = end(&id, &p.id);
+            let hit = c.nets.peers(&e).find(|x| {
+                c.def(&x.node)
+                    .and_then(|d| d.controller.as_ref())
+                    .is_some_and(|k| k.lang == "python" || k.lang == "none")
+            });
+            if let Some(x) = hit.cloned() {
+                let xl = c.pin_label(&x);
+                c.push((
+                    Level::Warning,
+                    "analog_no_adc",
+                    vec![id.clone(), x.node.clone()],
+                    vec![e, x],
+                    format!("{l} gives an analog voltage, but {xl} only reads 0 or 1: a Raspberry Pi has no ADC. Read it through an ADS1115."),
+                    format!("{l} выдаёт аналоговое напряжение, а {xl} читает только 0 или 1: у Raspberry Pi нет АЦП. Подключите через ADS1115."),
+                ));
+            }
+        }
+        // WS2812 data at 3.3 V while the strip runs at 5 V.
+        if def.sim == "pixels" {
+            let supply = def
+                .pins
+                .iter()
+                .filter(|p| p.kind == PinType::Power)
+                .find_map(|p| {
+                    let n = c.nets.net_of(&end(&id, &p.id))?;
+                    c.nets.nets[n].iter().find_map(|x| {
+                        c.pin(x)
+                            .filter(|q| q.kind == PinType::Power && q.source)
+                            .map(|q| q.v)
+                    })
+                });
+            let din = end(&id, "DIN");
+            let ctl = c.nets.peers(&din).find_map(|x| {
+                let k = c.def(&x.node)?.controller.as_ref()?;
+                Some((x.clone(), k.io_v))
+            });
+            if let (Some(v), Some((x, io))) = (supply, ctl)
+                && v >= 4.5
+                && io < 3.5
+            {
+                let xl = c.pin_label(&x);
+                c.push((
+                    Level::Info,
+                    "pixels_level",
+                    vec![id.clone()],
+                    vec![din],
+                    format!("{l} runs at {v} V and gets its data at {io} V from {xl}: most strips take it, a level shifter (74AHCT125) makes it sure."),
+                    format!("{l} питается от {v} В, а данные получает уровнем {io} В от {xl}: большинству лент хватает, преобразователь уровней (74AHCT125) — надёжнее."),
+                ));
+            }
+        }
+    }
+}
+
 /// Nets a relay's contacts can join to this one (COM ↔ NO), one hop.
 fn through_contacts(c: &Ctx, net: usize) -> Vec<usize> {
     c.nets.nets[net]
@@ -360,7 +476,8 @@ fn power(c: &mut Ctx) {
     let ids: Vec<String> = c.sys.nodes.iter().map(|n| n.id.clone()).collect();
     for id in ids {
         let Some(def) = c.def(&id) else { continue };
-        if def.is_controller() || def.source.is_some() {
+        // A breadboard's holes are only joins: an empty hole is not a missing wire.
+        if def.is_controller() || def.source.is_some() || def.sim == "breadboard" {
             continue;
         }
         for p in &def.pins {
@@ -370,7 +487,7 @@ fn power(c: &mut Ctx) {
             };
             let l = c.pin_label(&e);
             match p.kind {
-                PinType::Power if !p.source && !is_contact(p) => {
+                PinType::Power if !p.source && !is_passive(p) => {
                     let find_src = |net: usize| {
                         c.nets.nets[net].iter().find_map(|x| {
                             c.pin(x)
@@ -842,9 +959,15 @@ fn rules(c: &mut Ctx) {
             .then
             .iter()
             .filter_map(|a| match a {
-                Action::Set { pin, .. } | Action::Toggle { pin, .. } => Some(pin.clone()),
+                Action::Set { pin, .. } | Action::Toggle { pin, .. } | Action::Pwm { pin, .. } => {
+                    Some(pin.clone())
+                }
                 _ => None,
             })
+            .chain(r.only_if.iter().filter_map(|c| match c {
+                Cond::Pin { pin, .. } => Some(pin.clone()),
+                _ => None,
+            }))
             .collect();
         if let Trigger::Pin { pin, .. } = &r.when {
             pins.push(pin.clone());
@@ -899,10 +1022,24 @@ fn rules(c: &mut Ctx) {
                 ));
             }
         }
-        if let Trigger::Sensor {
-            sensor, quantity, ..
-        } = &r.when
-        {
+        let mut sensed: Vec<(String, Option<String>)> = r
+            .only_if
+            .iter()
+            .filter_map(|c| match c {
+                Cond::Sensor {
+                    sensor, quantity, ..
+                } => Some((sensor.clone(), Some(quantity.clone()))),
+                _ => None,
+            })
+            .collect();
+        match &r.when {
+            Trigger::Sensor {
+                sensor, quantity, ..
+            } => sensed.push((sensor.clone(), Some(quantity.clone()))),
+            Trigger::Card { sensor, .. } => sensed.push((sensor.clone(), None)),
+            _ => {}
+        }
+        for (sensor, quantity) in &sensed {
             match c.def(sensor) {
                 None => c.push((
                     Level::Error,
@@ -914,7 +1051,10 @@ fn rules(c: &mut Ctx) {
                 )),
                 Some(sd) => {
                     let sl = c.label(sensor);
-                    if !sd.quantities.iter().any(|q| &q.id == quantity) {
+                    if let Some(quantity) = quantity
+                        .as_ref()
+                        .filter(|q| !sd.quantities.iter().any(|x| &x.id == *q))
+                    {
                         c.push((
                             Level::Error,
                             "sensor_quantity",
@@ -924,12 +1064,7 @@ fn rules(c: &mut Ctx) {
                             format!("Правило «{rl}»: {sl} не измеряет {quantity}"),
                         ));
                     }
-                    let wired = sd
-                        .pins
-                        .iter()
-                        .filter(|p| p.kind == PinType::Io)
-                        .any(|p| c.nets.peers(&end(sensor, &p.id)).any(|x| x.node == r.node));
-                    if !wired {
+                    if !reaches(c, sensor, &r.node) {
                         c.push((
                             Level::Warning,
                             "sensor_not_wired",
@@ -964,14 +1099,20 @@ fn rules(c: &mut Ctx) {
                         ));
                     }
                 }
-                Action::Value { target, .. } if c.node(target).is_none() => c.push((
-                    Level::Error,
-                    "value_no_target",
-                    vec![r.node.clone()],
-                    vec![],
-                    format!("Rule \"{rl}\": its target is gone"),
-                    format!("Правило «{rl}»: цели больше нет"),
-                )),
+                Action::Value { target, .. }
+                | Action::Pixels { target, .. }
+                | Action::Step { target, .. }
+                    if c.node(target).is_none() =>
+                {
+                    c.push((
+                        Level::Error,
+                        "value_no_target",
+                        vec![r.node.clone()],
+                        vec![],
+                        format!("Rule \"{rl}\": its target is gone"),
+                        format!("Правило «{rl}»: цели больше нет"),
+                    ))
+                }
                 _ => {}
             }
         }
@@ -1004,6 +1145,7 @@ mod tests {
             b: end(b.0, b.1),
             points: vec![],
             color: None,
+            plug: false,
         });
     }
     fn codes(sys: &System) -> Vec<&'static str> {
@@ -1127,6 +1269,7 @@ mod tests {
             node: "pi".into(),
             name: "x".into(),
             when: Trigger::Start,
+            only_if: vec![],
             then: vec![Action::Set {
                 pin: "GPIO17".into(),
                 level: true,

@@ -1739,7 +1739,14 @@
       "code": "Code",
       "bom": "Parts list",
       "versions": "Versions",
-      "lessons": "Lessons"
+      "lessons": "Lessons",
+      "resize": "Panel height",
+      "resizeHint": "Drag to change the height. Double-click to collapse or expand. Arrow keys ↑↓ change it in steps.",
+      "collapse": "Collapse the panel",
+      "expand": "Expand the panel",
+      "maximize": "Full height",
+      "restore": "Back to the canvas (Esc)",
+      "build": "Assembly"
     },
     "checks": {
       "clean": "No problems: safe to build"
@@ -1754,7 +1761,11 @@
       "on": "ON",
       "press": "Press (hold)",
       "motion": "Motion",
-      "still": "No motion"
+      "still": "No motion",
+      "open": "Open",
+      "close": "Close",
+      "card": "Present card {uid}",
+      "strangerCard": "Present an unknown card"
     },
     "live": {
       "missing": "not found on the board's I2C bus",
@@ -1765,7 +1776,23 @@
       "copy": "Copy",
       "copied": "Copied",
       "save": "Save…",
-      "where": "On the board: {file}"
+      "where": "On the board: {file}",
+      "vsOpened": "Opened in VS Code: {{path}}",
+      "vsMissing": "VS Code is not found. Install it from code.visualstudio.com and put the code command on PATH.",
+      "editedHint": "Edited by hand",
+      "copyHint": "Copies the selection, or the whole file when nothing is selected",
+      "copiedSel": "Selection copied.",
+      "wrapHint": "Wrap long lines",
+      "wrap": "Wrap",
+      "vscode": "Open in VS Code",
+      "vsLocal": "The code folder on this computer",
+      "vsRemote": "On the board {{host}} (Remote-SSH)",
+      "stale": "You edited this code by hand, and the wiring or the rules have changed since: the canvas now makes a different program.",
+      "edited": "Edited by hand. Deploy all uploads your version.",
+      "diff": "Show the difference",
+      "keepMine": "Keep mine",
+      "takeNew": "Take the new one",
+      "reset": "Back to the generated code"
     },
     "bom": {
       "csv": "Save CSV…",
@@ -1790,7 +1817,15 @@
       "unbound": "{node}: not bound to a real board",
       "skipped": "Skipped:",
       "nothing": "Nothing to deploy: bind nodes to connected boards or ESPs (on the right, \"Real board\").",
-      "withErrors": "Careful: the checks have {n} errors, the wiring may damage hardware."
+      "withErrors": "Careful: the checks have {n} errors, the wiring may damage hardware.",
+      "history": "Deploys",
+      "noHistory": "Deploy all records here what code went where, so it can be put back.",
+      "rollback": "Put this version back",
+      "rollbackTitle": "Put a version back",
+      "rollbackConfirm": "Write the code deployed on {when} again:",
+      "board": "board",
+      "diff": "Diff with now",
+      "same": "The code has not changed since this deploy."
     },
     "inspector": {
       "empty": "Select a node, a wire or a link.",
@@ -1818,7 +1853,8 @@
       "scanPresent": "already on the canvas",
       "scanUnknown": "unknown device",
       "turn": "Turn",
-      "turnHint": "Turn the part a quarter turn clockwise (R key)"
+      "turnHint": "Turn the part a quarter turn clockwise (R key)",
+      "howSelect": "Several parts: Shift+click, or Shift+drag a frame on an empty spot. Ctrl+C / Ctrl+V copy them with their wires, Ctrl+D duplicates."
     },
     "rule": {
       "title": "Rules",
@@ -1827,7 +1863,7 @@
       "edit": "Edit",
       "name": "Name",
       "when": "When",
-      "then": "Then",
+      "then": "Do",
       "addAction": "Action",
       "afterMs": "after, ms",
       "placeholders": "A reading can go into text: {temperature}, {moisture}…",
@@ -1837,7 +1873,8 @@
         "every": "Every N ms",
         "mqtt": "MQTT message",
         "sensor": "A sensor reading",
-        "message": "A message over a link"
+        "message": "A message over a link",
+        "card": "RFID card presented"
       },
       "action": {
         "set": "Set a pin",
@@ -1845,7 +1882,10 @@
         "publish": "Publish to MQTT",
         "send": "Send to a node",
         "value": "Show / turn",
-        "log": "Log"
+        "log": "Log",
+        "pwm": "Brightness / speed (PWM)",
+        "pixels": "Strip colour",
+        "step": "Stepper steps"
       },
       "edge": {
         "falling": "falling (1→0)",
@@ -1858,7 +1898,9 @@
         "every": "every {s} s",
         "mqtt": "MQTT {topic}",
         "sensor": "{sensor}: {q} {cond}",
-        "message": "a message over a link"
+        "message": "a message over a link",
+        "card": "{sensor}: card {cards}",
+        "cardOther": "{sensor}: an unknown card (not {cards})"
       },
       "after": "after {s} s",
       "a": {
@@ -1867,8 +1909,23 @@
         "publish": "MQTT {topic}: {payload}",
         "send": "{to} ← {payload}",
         "value": "{target} ← {value}",
-        "log": "log: {text}"
-      }
+        "log": "log: {text}",
+        "pwm": "{pin}: PWM {duty} %",
+        "pixels": "{target}: colour {color}",
+        "step": "{target}: {steps} steps"
+      },
+      "if": "If (optional)",
+      "ifHint": "The rule runs only when every condition holds.",
+      "ifWord": "if",
+      "addCond": "Condition",
+      "c": {
+        "sensor": "Sensor reading",
+        "pin": "Pin level",
+        "hours": "Time of day",
+        "hoursText": "{from}:00 to {to}:00"
+      },
+      "cardKnown": "one of these cards",
+      "cardOther": "any other card"
     },
     "lesson": {
       "led": {
@@ -1906,6 +1963,96 @@
     "allLabels": "All pin names",
     "allLabelsHint": "Name every board pin, not only the wired ones",
     "arrange": "Arrange",
-    "arrangeHint": "Place the parts around the boards by their wires"
+    "arrangeHint": "Place the parts around the boards by their wires",
+    "bend": {
+      "hint": "Drag to move the point. Double-click to remove it.",
+      "howto": "Double-click the wire to pin it to a point it must pass. Drag a point to move it; double-click it to remove it.",
+      "clear": "Remove the points ({{n}})",
+      "arrangeAsk": "The parts will move. Remove the points you pinned wires to? Otherwise the wires still run through the old places."
+    },
+    "tplSearch": "Search templates",
+    "tplNone": "Nothing found",
+    "tplGroup": {
+      "home": "Home and greenhouse",
+      "security": "Security and access",
+      "learn": "Learning and workshop",
+      "monitor": "Monitoring"
+    },
+    "multi": {
+      "title": "{n} parts selected",
+      "align": "Align",
+      "left": "Left edges",
+      "hcenter": "Centres, horizontally",
+      "right": "Right edges",
+      "top": "Top edges",
+      "vcenter": "Centres, vertically",
+      "bottom": "Bottom edges",
+      "copy": "Copy",
+      "duplicate": "Duplicate",
+      "keys": "Drag any of them and they all move. R turns each, Delete removes them."
+    },
+    "net": {
+      "title": "On this net",
+      "holes": "and {n} breadboard holes"
+    },
+    "pasted": "{n} parts pasted",
+    "build": {
+      "empty": "No wires yet: nothing to assemble.",
+      "step": "Step {n} of {of}",
+      "progress": "{n} of {of} done",
+      "prev": "Back",
+      "next": "Next",
+      "done": "Done, next",
+      "print": "Print the steps",
+      "printTitle": "Assembly: {name}",
+      "tick": "Step {n} done",
+      "plug": "Push «{part}» into the breadboard: {legs}",
+      "wire": "{colour} wire from {a} to {b}",
+      "powerFirst": "Supply and ground first, with the board switched off. Signal wires come after.",
+      "colour": {
+        "red": "red",
+        "orange": "orange",
+        "black": "black",
+        "green": "green",
+        "blue": "blue",
+        "custom": "coloured"
+      },
+      "probe": "Check on the board (I2C scan)",
+      "probeOk": "The sensor answers at {addr}: wired right",
+      "probeMissing": "Nothing answers at {addr}: check SDA, SCL, supply and ground",
+      "probeFailed": "The board did not answer the scan"
+    },
+    "scenario": {
+      "manual": "By hand (slider)",
+      "line": "Ramp from → to",
+      "day": "A day (low → high)",
+      "steps": "Steps",
+      "noise": "Wander",
+      "from": "from",
+      "to": "to",
+      "around": "around",
+      "spread": "spread ±",
+      "over": "over, min",
+      "period": "period, min",
+      "every": "every, min",
+      "restart": "The scenario starts when you restart the emulation."
+    },
+    "graphs": {
+      "title": "Graphs",
+      "events": "Events",
+      "empty": "Start the emulation: pin levels and sensor readings over time show up here."
+    },
+    "wokwi": {
+      "hint": "Save an ESP32 or an Arduino Uno with its parts as a Wokwi project (diagram.json and the code), to run the real firmware in its simulator",
+      "noBoard": "Wokwi needs an ESP32 DevKitC or an Arduino Uno on the canvas.",
+      "pickFolder": "Folder for the Wokwi project",
+      "saved": "{node}: {files} saved to {dir}. Open them in Wokwi (VS Code or wokwi.com).",
+      "skipped": "Wokwi has no match for, left out: {list}.",
+      "lostWires": "Wires left out: {n}.",
+      "opened": "The Wokwi project opened as a system.",
+      "withCode": "The code from {file} became the board's code.",
+      "unknown": "No such parts in the library: {list}.",
+      "arrangeHint": "Press Arrange to lay the parts out."
+    }
   }
 }

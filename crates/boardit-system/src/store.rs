@@ -1,15 +1,40 @@
 //! Systems on disk: `<data>/systems/<name>.boardit-system.json`, with the earlier
-//! versions of each kept in `.history/` for the comparison.
+//! versions of each kept in `.history/` for the comparison, and what "Deploy all" sent where
+//! in `.deploys/`, to put an earlier program back.
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-use crate::model::System;
+use crate::model::{Binding, System};
 
 pub const EXT: &str = ".boardit-system.json";
 const HISTORY_KEEP: usize = 20;
+const DEPLOYS_KEEP: usize = 30;
+
+/// One "Deploy all": the programs it sent, and where.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Deploy {
+    pub stamp: u64,
+    pub items: Vec<Deployed>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Deployed {
+    pub node: String,
+    pub label: String,
+    /// The board or ESP port it went to.
+    pub target: Binding,
+    /// Where on it: a path in the home folder of a Pi, `/main.py` on an ESP.
+    pub file: String,
+    pub code: String,
+    pub ok: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub error: String,
+}
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -155,6 +180,38 @@ pub fn version(data_dir: &Path, file: &str, stamp: u64) -> Result<System, String
     System::from_json(&text).map_err(|e| e.to_string())
 }
 
+/// Keep a record of a deploy of the system in `file`.
+pub fn record_deploy(data_dir: &Path, file: &str, items: Vec<Deployed>) -> Result<Deploy, String> {
+    checked(data_dir, file)?;
+    let d = dir(data_dir).join(".deploys");
+    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    let mut stamp = ms(SystemTime::now());
+    // Two deploys in the same millisecond keep both records.
+    while d.join(format!("{file}.{stamp}")).exists() {
+        stamp += 1;
+    }
+    let rec = Deploy { stamp, items };
+    let text = serde_json::to_string_pretty(&rec).map_err(|e| e.to_string())?;
+    std::fs::write(d.join(format!("{file}.{stamp}")), text).map_err(|e| e.to_string())?;
+    let mut v = versions_in(&d, file);
+    while v.len() > DEPLOYS_KEEP {
+        let (_, p) = v.remove(v.len() - 1);
+        let _ = std::fs::remove_file(p);
+    }
+    Ok(rec)
+}
+
+/// Deploys of the system in `file`, newest first.
+pub fn deploys(data_dir: &Path, file: &str) -> Vec<Deploy> {
+    if checked(data_dir, file).is_err() {
+        return Vec::new();
+    }
+    versions_in(&dir(data_dir).join(".deploys"), file)
+        .into_iter()
+        .filter_map(|(_, p)| serde_json::from_str(&std::fs::read_to_string(p).ok()?).ok())
+        .collect()
+}
+
 pub fn remove(data_dir: &Path, file: &str) -> Result<(), String> {
     let p = checked(data_dir, file)?;
     std::fs::remove_file(p).map_err(|e| e.to_string())
@@ -196,6 +253,37 @@ mod tests {
         assert_eq!(old.nodes.len(), s.nodes.len() + 1);
         assert!(load(&d, "../x.boardit-system.json").is_err());
         remove(&d, &f).unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn deploys_newest_first() {
+        let d = std::env::temp_dir().join(format!("boardit-deploys-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let f = format!("x{EXT}");
+        let item = |code: &str, ok| Deployed {
+            node: "n1".into(),
+            label: "ESP32".into(),
+            target: Binding::EspPort {
+                port: "COM5".into(),
+            },
+            file: "/main.py".into(),
+            code: code.into(),
+            ok,
+            error: String::new(),
+        };
+        let a = record_deploy(&d, &f, vec![item("v1", true)]).unwrap();
+        let b = record_deploy(&d, &f, vec![item("v2", false)]).unwrap();
+        assert!(b.stamp > a.stamp);
+        let all = deploys(&d, &f);
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[0].items[0].code, "v2");
+        assert_eq!(all[1], a);
+        assert!(deploys(&d, "../y.boardit-system.json").is_empty());
+        for _ in 0..DEPLOYS_KEEP + 3 {
+            record_deploy(&d, &f, vec![item("v", true)]).unwrap();
+        }
+        assert_eq!(deploys(&d, &f).len(), DEPLOYS_KEEP);
         let _ = std::fs::remove_dir_all(&d);
     }
 }

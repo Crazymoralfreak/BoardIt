@@ -13,7 +13,7 @@ use std::fmt::Write as _;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::model::{Action, Edge, End, LinkKind, System, Trigger};
+use crate::model::{Action, Cond, Edge, End, LinkKind, System, Trigger};
 use crate::nets::Nets;
 use crate::parts::{PartDef, PinType};
 
@@ -65,7 +65,8 @@ pub struct Snapshot {
 pub struct ScriptEvent {
     pub at_ms: u64,
     pub node: String,
-    /// "press", "release", "motion", or a sensor quantity ("temperature"…).
+    /// "press", "release", "motion", "toggle" (a switch), "card:<uid>" (an RFID card),
+    /// or a sensor quantity ("temperature"…).
     pub input: String,
     #[serde(default)]
     pub value: f64,
@@ -79,7 +80,17 @@ pub struct Sim {
     t: u64,
     started: bool,
     outputs: HashMap<End, bool>,
+    /// PWM duty (0…100) of controller pins driven by `Action::Pwm`.
+    pwm: HashMap<End, f64>,
     pressed: BTreeSet<String>,
+    /// Switches (reed, float) that are closed.
+    closed: BTreeSet<String>,
+    /// Colour of each LED strip.
+    colors: BTreeMap<String, String>,
+    /// Last card held to each RFID reader.
+    cards: BTreeMap<String, String>,
+    /// Hour of the day the emulation starts at (for `Cond::Hours`).
+    start_hour: f64,
     values: BTreeMap<(String, String), f64>,
     shown: BTreeMap<String, Value>,
     levels: Vec<Lvl>,
@@ -121,6 +132,20 @@ impl Sim {
                 }
             }
         }
+        let closed = sys
+            .nodes
+            .iter()
+            .filter(|n| defs.get(&n.id).is_some_and(|d| d.sim == "switch"))
+            .filter(|n| {
+                n.props
+                    .get("closed")
+                    .or_else(|| defs[&n.id].props.get("closed"))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+            })
+            .map(|n| n.id.clone())
+            .collect();
+        let start_hour = sys.sim.start_hour.unwrap_or(12.0).clamp(0.0, 23.99);
         let mut signals = Vec::new();
         for n in &sys.nodes {
             let Some(d) = defs.get(&n.id).filter(|d| d.is_controller()) else {
@@ -142,7 +167,12 @@ impl Sim {
             t: 0,
             started: false,
             outputs: HashMap::new(),
+            pwm: HashMap::new(),
             pressed: BTreeSet::new(),
+            closed,
+            colors: BTreeMap::new(),
+            cards: BTreeMap::new(),
+            start_hour,
             values,
             shown: BTreeMap::new(),
             prev_pins: HashMap::new(),
@@ -154,6 +184,8 @@ impl Sim {
             changes: Vec::new(),
             initial: Vec::new(),
         };
+        // Sensors on a scenario read its first value from the very first frame.
+        s.play_scenarios();
         s.settle();
         s.initial = s.signals.iter().map(|(e, _)| s.pin_bit(e)).collect();
         for (e, _) in s.signals.clone() {
@@ -203,7 +235,12 @@ impl Sim {
             .pins
             .iter()
             .filter(|p| {
-                p.kind == PinType::Power && !p.source && !p.funcs.iter().any(|f| f == "CONTACT")
+                p.kind == PinType::Power
+                    && !p.source
+                    && !p
+                        .funcs
+                        .iter()
+                        .any(|f| f == "CONTACT" || f == "AUX" || f == "MOTOR")
             })
             .all(|p| self.net_level(&end(node, &p.id)) == Lvl::High);
         let ground_ok = d
@@ -239,6 +276,7 @@ impl Sim {
             }
             self.levels = next;
         }
+        self.measure();
     }
 
     fn compute_levels(&self) -> Vec<Lvl> {
@@ -257,10 +295,15 @@ impl Sim {
             }
         }
         for n in &self.sys.nodes {
-            if self.defs.get(&n.id).is_some_and(|d| d.sim == "relay") && self.relay_on(&n.id) {
+            let pair = match self.defs.get(&n.id).map(|d| d.sim.as_str()) {
+                Some("relay") if self.relay_on(&n.id) => ("COM", "NO"),
+                Some("shunt") => ("VIN+", "VIN-"),
+                _ => continue,
+            };
+            {
                 let (a, b) = (
-                    self.nets.net_of(&end(&n.id, "COM")),
-                    self.nets.net_of(&end(&n.id, "NO")),
+                    self.nets.net_of(&end(&n.id, pair.0)),
+                    self.nets.net_of(&end(&n.id, pair.1)),
                 );
                 if let (Some(a), Some(b)) = (a, b) {
                     if out[a] == Lvl::High || self.levels[a] == Lvl::High {
@@ -286,25 +329,42 @@ impl Sim {
                     driven = Some(if lv { Lvl::High } else { Lvl::Low });
                 }
                 match d.sim.as_str() {
+                    "switch" if e.pin == "SIG" && self.closed.contains(&e.node) => {
+                        if self.levels_at(&end(&e.node, "GND")) == Lvl::Low {
+                            driven = Some(Lvl::Low);
+                        }
+                    }
                     "button" if e.pin == "SIG" && self.pressed.contains(&e.node) => {
                         if self.levels_at(&end(&e.node, "GND")) == Lvl::Low {
                             driven = Some(Lvl::Low);
                         }
                     }
-                    "button" if e.pin == "SIG" => pulled = true,
+                    "button" | "switch" if e.pin == "SIG" => pulled = true,
                     "pir" if e.pin == "OUT" && self.powered(&e.node) => {
-                        let m = self.value(&e.node, "motion") > 0.5;
+                        let q = d.quantities.first().map_or("motion", |q| q.id.as_str());
+                        let m = self.value(&e.node, q) > 0.5;
                         driven = Some(if m { Lvl::High } else { Lvl::Low });
                     }
+                    // Soil, light and gas modules: DO is high below the trimmer's threshold
+                    // (dry, dark, clean air), low above it.
                     "threshold" if e.pin == "DO" && self.powered(&e.node) => {
                         let th = self
                             .sys
                             .node(&e.node)
                             .and_then(|n| n.props.get("threshold"))
+                            .or_else(|| d.props.get("threshold"))
                             .and_then(Value::as_f64)
                             .unwrap_or(35.0);
-                        let dry = self.value(&e.node, "moisture") < th;
-                        driven = Some(if dry { Lvl::High } else { Lvl::Low });
+                        let q = d.quantities.first().map_or("moisture", |q| q.id.as_str());
+                        let below = self.value(&e.node, q) < th;
+                        driven = Some(if below { Lvl::High } else { Lvl::Low });
+                    }
+                    // A divider passes the level on, at 3.3 V.
+                    "divider" if e.pin == "OUT" => {
+                        let l = self.levels_at(&end(&e.node, "IN"));
+                        if l != Lvl::Float {
+                            driven = Some(l);
+                        }
                     }
                     _ => {}
                 }
@@ -316,6 +376,106 @@ impl Sim {
             };
         }
         out
+    }
+
+    /// PWM duty on the wire of this pin, if a controller drives it with PWM.
+    fn pwm_on(&self, e: &End) -> Option<f64> {
+        let net = self.nets.net_of(e)?;
+        self.nets.nets[net]
+            .iter()
+            .find_map(|x| self.pwm.get(x).copied())
+    }
+
+    /// Direction (1, -1, 0) and speed (0…100) of a DC motor behind an H-bridge driver.
+    fn motor(&self, node: &str) -> (i8, f64) {
+        let (Some(a), Some(b)) = (
+            self.nets.net_of(&end(node, "M1")),
+            self.nets.net_of(&end(node, "M2")),
+        ) else {
+            return (0, 0.0);
+        };
+        for (dn, d) in &self.defs {
+            if d.sim != "driver" || !self.powered(dn) {
+                continue;
+            }
+            for (o1, o2, en, i1, i2) in [
+                ("OUT1", "OUT2", "ENA", "IN1", "IN2"),
+                ("OUT3", "OUT4", "ENB", "IN3", "IN4"),
+            ] {
+                let n1 = self.nets.net_of(&end(dn, o1));
+                let n2 = self.nets.net_of(&end(dn, o2));
+                let sign: i8 = if (n1, n2) == (Some(a), Some(b)) {
+                    1
+                } else if (n1, n2) == (Some(b), Some(a)) {
+                    -1
+                } else {
+                    continue;
+                };
+                // An unwired enable pin keeps its jumper: always on.
+                let en_e = end(dn, en);
+                let enabled = !self.nets.wired(&en_e) || self.net_level(&en_e) == Lvl::High;
+                let (x, y) = (
+                    self.net_level(&end(dn, i1)) == Lvl::High,
+                    self.net_level(&end(dn, i2)) == Lvl::High,
+                );
+                if !enabled || x == y {
+                    return (0, 0.0);
+                }
+                let speed = if self.nets.wired(&en_e) {
+                    self.pwm_on(&en_e).unwrap_or(100.0)
+                } else {
+                    100.0
+                };
+                return (if x { sign } else { -sign }, speed);
+            }
+        }
+        (0, 0.0)
+    }
+
+    /// What a current sensor in series measures: the supply's volts and what the powered
+    /// loads behind it draw.
+    fn measure(&mut self) {
+        let shunts: Vec<String> = self
+            .defs
+            .iter()
+            .filter(|(_, d)| d.sim == "shunt")
+            .map(|(id, _)| id.clone())
+            .collect();
+        for s in shunts {
+            let Some(out) = self.nets.net_of(&end(&s, "VIN-")) else {
+                continue;
+            };
+            let Some(inn) = self.nets.net_of(&end(&s, "VIN+")) else {
+                continue;
+            };
+            let volts = self.nets.nets[inn]
+                .iter()
+                .find_map(|x| {
+                    let p = self.defs.get(&x.node)?.pin(&x.pin)?;
+                    (p.kind == PinType::Power && p.source).then_some(p.v)
+                })
+                .unwrap_or(0.0);
+            let ma: f64 = self.nets.nets[out]
+                .iter()
+                .filter(|x| x.node != s)
+                .map(|x| x.node.clone())
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .filter(|n| {
+                    self.powered(n)
+                        || self
+                            .defs
+                            .get(n)
+                            .is_some_and(|d| d.sim == "motor" && self.motor(n).0 != 0)
+                })
+                .map(|n| self.defs.get(&n).map_or(0.0, |d| d.supply_ma))
+                .sum();
+            let on = self.levels[out] == Lvl::High;
+            self.values
+                .insert((s.clone(), "voltage".into()), if on { volts } else { 0.0 });
+            self.values
+                .insert((s, "current".into()), if on { ma } else { 0.0 });
+        }
     }
 
     fn levels_at(&self, e: &End) -> Lvl {
@@ -365,6 +525,64 @@ impl Sim {
                     format!("{l}: отпущена"),
                 );
             }
+            "toggle" if self.defs.get(node).is_some_and(|d| d.sim == "switch") => {
+                let now = !self.closed.contains(node);
+                if now {
+                    self.closed.insert(node.to_owned());
+                } else {
+                    self.closed.remove(node);
+                }
+                let (en, ru) = if now {
+                    (format!("{l}: closed"), format!("{l}: замкнут"))
+                } else {
+                    (format!("{l}: open"), format!("{l}: разомкнут"))
+                };
+                self.note(node, "input", en, ru);
+            }
+            card if card.starts_with("card:") => {
+                let uid = card["card:".len()..].to_owned();
+                if !self.powered(node) {
+                    self.note(
+                        node,
+                        "warn",
+                        format!("{l}: card {uid} not read, the reader has no power"),
+                        format!("{l}: карта {uid} не прочитана, у считывателя нет питания"),
+                    );
+                    return;
+                }
+                self.cards.insert(node.to_owned(), uid.clone());
+                self.note(
+                    node,
+                    "input",
+                    format!("{l}: card {uid}"),
+                    format!("{l}: карта {uid}"),
+                );
+                let hits: Vec<usize> = self
+                    .sys
+                    .rules
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, r)| match &r.when {
+                        Trigger::Card {
+                            sensor,
+                            cards,
+                            other,
+                        } => {
+                            sensor == node
+                                && if *other {
+                                    !cards.contains(&uid)
+                                } else {
+                                    cards.is_empty() || cards.contains(&uid)
+                                }
+                        }
+                        _ => false,
+                    })
+                    .map(|(i, _)| i)
+                    .collect();
+                for i in hits {
+                    self.fire(i);
+                }
+            }
             "motion" => {
                 self.values
                     .insert((node.to_owned(), "motion".into()), value);
@@ -396,6 +614,7 @@ impl Sim {
         }
         while self.t < end_t {
             self.t = (self.t + STEP_MS).min(end_t);
+            self.play_scenarios();
             let due: Vec<(u64, String, Action)> = {
                 let (now, later): (Vec<_>, Vec<_>) =
                     self.queue.drain(..).partition(|(at, _, _)| *at <= self.t);
@@ -427,7 +646,26 @@ impl Sim {
         }
     }
 
+    /// Sensor readings that follow a scenario.
+    fn play_scenarios(&mut self) {
+        let t = self.t;
+        let set: Vec<((String, String), f64)> = self
+            .sys
+            .sim
+            .scenarios
+            .iter()
+            .flat_map(|(node, qs)| {
+                qs.iter()
+                    .map(move |(q, sc)| ((node.clone(), q.clone()), sc.at(t)))
+            })
+            .collect();
+        for (k, v) in set {
+            self.values.insert(k, (v * 100.0).round() / 100.0);
+        }
+    }
+
     fn start(&mut self) {
+        self.play_scenarios();
         self.started = true;
         let starts: Vec<usize> = self
             .sys
@@ -514,6 +752,27 @@ impl Sim {
         }
     }
 
+    /// The hour of the day now, from the start hour and the emulated time.
+    pub fn hour(&self) -> f64 {
+        (self.start_hour + self.t as f64 / 3_600_000.0) % 24.0
+    }
+
+    fn holds(&self, node: &str, c: &Cond) -> bool {
+        match c {
+            Cond::Sensor {
+                sensor,
+                quantity,
+                above,
+                below,
+            } => {
+                let v = self.value(sensor, quantity);
+                above.is_none_or(|a| v > a) && below.is_none_or(|b| v < b)
+            }
+            Cond::Pin { pin, level } => self.pin_bit(&end(node, pin)) == *level,
+            Cond::Hours { from, to } => Cond::hours_hold(*from, *to, self.hour().floor() as u8),
+        }
+    }
+
     fn fire(&mut self, i: usize) {
         let r = self.sys.rules[i].clone();
         let name = if r.name.is_empty() {
@@ -522,6 +781,15 @@ impl Sim {
             r.name.clone()
         };
         let l = self.label(&r.node);
+        if !r.only_if.iter().all(|c| self.holds(&r.node, c)) {
+            self.note(
+                &r.node,
+                "rule",
+                format!("{l}: rule \"{name}\" skipped, its condition does not hold"),
+                format!("{l}: правило «{name}» пропущено, условие не выполнено"),
+            );
+            return;
+        }
         self.note(
             &r.node,
             "rule",
@@ -542,6 +810,7 @@ impl Sim {
         let l = self.label(node);
         match a {
             Action::Set { pin, level, .. } => {
+                self.pwm.remove(&end(node, pin));
                 self.outputs.insert(end(node, pin), *level);
                 self.settle();
             }
@@ -552,8 +821,52 @@ impl Sim {
                     .get(&e)
                     .copied()
                     .unwrap_or_else(|| self.pin_bit(&e));
+                self.pwm.remove(&e);
                 self.outputs.insert(e, !now);
                 self.settle();
+            }
+            Action::Pwm { pin, duty, .. } => {
+                let d = match duty {
+                    Value::String(t) => self.fill(node, t).trim().parse::<f64>().unwrap_or(0.0),
+                    v => v.as_f64().unwrap_or(0.0),
+                }
+                .clamp(0.0, 100.0);
+                let e = end(node, pin);
+                self.outputs.insert(e.clone(), d > 0.0);
+                self.pwm.insert(e, d);
+                self.settle();
+            }
+            Action::Pixels { target, color, .. } => {
+                let tl = self.label(target);
+                self.colors.insert(target.clone(), color.clone());
+                self.note(
+                    node,
+                    "log",
+                    format!("{tl} ← {color}"),
+                    format!("{tl} ← {color}"),
+                );
+            }
+            Action::Step { target, steps, .. } => {
+                let tl = self.label(target);
+                if !self.powered(target) {
+                    self.note(
+                        node,
+                        "warn",
+                        format!("{tl}: no power, the motor does not turn"),
+                        format!("{tl}: нет питания, мотор не вращается"),
+                    );
+                    return;
+                }
+                let k = (target.clone(), "angle".to_owned());
+                let a = self.values.get(&k).copied().unwrap_or(0.0);
+                let next = (a + *steps as f64 * 360.0 / 2048.0).rem_euclid(360.0);
+                self.values.insert(k, (next * 10.0).round() / 10.0);
+                self.note(
+                    node,
+                    "log",
+                    format!("{tl}: {steps} steps → {next:.0}°"),
+                    format!("{tl}: {steps} шагов → {next:.0}°"),
+                );
             }
             Action::Publish { topic, payload, .. } => {
                 let payload = self.fill(node, payload);
@@ -726,6 +1039,8 @@ impl Sim {
                         && self.net_level(&end(&n.id, "GND")) == Lvl::Low,
                 ),
                 "relay" => Some(self.relay_on(&n.id)),
+                "switch" => Some(self.closed.contains(&n.id)),
+                "motor" => Some(self.motor(&n.id).0 != 0),
                 "load" => Some(self.powered(&n.id)),
                 "button" => Some(self.pressed.contains(&n.id)),
                 _ => None,
@@ -746,6 +1061,25 @@ impl Sim {
             }
             if let Some(v) = self.shown.get(&n.id) {
                 m.insert("shown".into(), v.clone());
+            }
+            if d.sim == "led"
+                && let Some(duty) = self.pwm_on(&end(&n.id, "SIG"))
+            {
+                m.insert("duty".into(), serde_json::json!(duty));
+            }
+            if d.sim == "pixels"
+                && self.powered(&n.id)
+                && let Some(c) = self.colors.get(&n.id)
+            {
+                m.insert("color".into(), Value::String(c.clone()));
+            }
+            if d.sim == "motor" {
+                let (dir, speed) = self.motor(&n.id);
+                m.insert("dir".into(), serde_json::json!(dir));
+                m.insert("speed".into(), serde_json::json!(speed));
+            }
+            if let Some(c) = self.cards.get(&n.id) {
+                m.insert("card".into(), Value::String(c.clone()));
             }
             s.nodes.insert(n.id.clone(), m);
         }

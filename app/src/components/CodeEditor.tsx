@@ -11,6 +11,7 @@ import { shell } from "@codemirror/legacy-modes/mode/shell";
 import { toml } from "@codemirror/legacy-modes/mode/toml";
 import { yaml } from "@codemirror/legacy-modes/mode/yaml";
 import { properties } from "@codemirror/legacy-modes/mode/properties";
+import { cpp } from "@codemirror/legacy-modes/mode/clike";
 import { oneDark } from "@codemirror/theme-one-dark";
 
 /** The language of a file, from its name. */
@@ -21,6 +22,7 @@ function languageFor(name: string) {
   if (["js", "mjs", "cjs", "ts", "tsx", "jsx"].includes(ext))
     return javascript({ typescript: ext.startsWith("ts") });
   if (ext === "json") return json();
+  if (["ino", "c", "cc", "cpp", "h", "hpp"].includes(ext)) return StreamLanguage.define(cpp);
   if (ext === "md") return markdown();
   if (["sh", "bash"].includes(ext) || n.endsWith("bashrc") || n.endsWith("profile"))
     return StreamLanguage.define(shell);
@@ -46,15 +48,24 @@ export function CodeEditor({
   fileName,
   onChange,
   onSave,
+  wrap = false,
+  readOnly = false,
+  viewRef,
 }: {
   docKey: string;
   value: string;
   fileName: string;
   onChange: (text: string) => void;
   onSave?: () => void;
+  /** Long lines wrap instead of scrolling sideways. */
+  wrap?: boolean;
+  readOnly?: boolean;
+  /** The editor itself, for the selection. */
+  viewRef?: { current: EditorView | null };
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
+  const opts = useRef({ wrap: new Compartment(), ro: new Compartment() });
   const cb = useRef({ onChange, onSave });
   useEffect(() => {
     cb.current = { onChange, onSave };
@@ -81,6 +92,8 @@ export function CodeEditor({
           basicSetup,
           languageFor(fileName),
           theme.of(dark() ? oneDark : []),
+          opts.current.wrap.of(wrap ? EditorView.lineWrapping : []),
+          opts.current.ro.of(EditorState.readOnly.of(readOnly)),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) cb.current.onChange(u.state.doc.toString());
           }),
@@ -92,16 +105,27 @@ export function CodeEditor({
       }),
     });
     view.current = v;
+    if (viewRef) viewRef.current = v;
     const fix = () => v.dispatch({ effects: theme.reconfigure(dark() ? oneDark : []) });
     window.addEventListener("boardit:theme", fix);
     return () => {
       window.removeEventListener("boardit:theme", fix);
       v.destroy();
       view.current = null;
+      if (viewRef) viewRef.current = null;
     };
     // A new document for each docKey; value changes while typing are the editor's own.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docKey, fileName]);
+
+  useEffect(() => {
+    view.current?.dispatch({
+      effects: [
+        opts.current.wrap.reconfigure(wrap ? EditorView.lineWrapping : []),
+        opts.current.ro.reconfigure(EditorState.readOnly.of(readOnly)),
+      ],
+    });
+  }, [wrap, readOnly]);
 
   return <div className="code-editor" ref={host} />;
 }

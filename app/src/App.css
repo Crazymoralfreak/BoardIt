@@ -2837,7 +2837,7 @@ input.narrow {
 }
 .sys-toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
   padding: 8px 10px;
@@ -3295,18 +3295,81 @@ input.narrow {
   fill: var(--muted);
   text-anchor: middle;
 }
+.sys-toolbar > * {
+  flex-shrink: 0;
+}
+.sys-toolbar > .ov-row {
+  flex-shrink: 1;
+}
+.sys-toolbar .sys-name {
+  flex-shrink: 1;
+  min-width: 90px;
+}
+.sys-actions {
+  gap: 6px;
+}
 .sys-panels {
-  height: 220px;
+  position: relative;
+  flex: 0 0 auto;
+  min-height: 0;
+  max-height: calc(100% - 120px);
   border-top: 1px solid var(--border);
   background: var(--panel);
   display: flex;
   flex-direction: column;
 }
-.sys-panels .tabs {
+.sys-panels.size-max {
+  flex: 1;
+  max-height: none;
+}
+.sys-center.panel-max > .sys-canvas,
+.sys-center.panel-max > .sys-sim-banner {
+  display: none;
+}
+.sys-splitter {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -4px;
+  height: 8px;
+  cursor: ns-resize;
+  z-index: 3;
+  touch-action: none;
+}
+.sys-splitter::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  width: 36px;
+  height: 4px;
+  margin-left: -18px;
+  border-radius: 2px;
+  background: var(--border);
+  transition: background 0.15s;
+}
+.sys-splitter:hover::after,
+.sys-splitter:focus-visible::after {
+  background: var(--accent);
+}
+.sys-splitter:focus-visible {
+  outline: none;
+}
+.sys-panels.size-max .sys-splitter {
+  display: none;
+}
+.sys-panel-head {
   flex: 0 0 auto;
   display: flex;
+  align-items: center;
   gap: 4px;
   padding: 6px 8px 0;
+}
+.sys-panels .tabs {
+  gap: 4px;
+}
+.sys-panels.size-min .sys-panel-head {
+  padding-bottom: 6px;
 }
 .sys-panel-body {
   flex: 1;
@@ -3356,6 +3419,61 @@ input.narrow {
 .sys-timeline .ev-mqtt,
 .sys-timeline .ev-message {
   color: var(--link-color);
+}
+.sys-code-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  min-height: 0;
+}
+.sys-code-panel > .code-editor {
+  flex: 1;
+  min-height: 120px;
+  border-radius: 6px;
+}
+.sys-code-panel > .sys-code {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+}
+.sys-code-panel > p {
+  margin: 0;
+}
+.sys-edited {
+  margin-left: 6px;
+  color: var(--warn, #c80);
+}
+.sys-vs {
+  position: relative;
+}
+.sys-vs-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  min-width: 260px;
+}
+.sys-code-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+.sys-code-note.warn {
+  border-color: var(--warn, #c80);
+  background: color-mix(in srgb, var(--warn, #c80) 10%, transparent);
+}
+.sys-diff div {
+  white-space: pre;
+}
+.sys-diff .add {
+  background: color-mix(in srgb, var(--ok, #3a3) 18%, transparent);
+}
+.sys-diff .del {
+  background: color-mix(in srgb, var(--danger, #d33) 16%, transparent);
 }
 .sys-code {
   background: var(--bg);
@@ -3451,6 +3569,23 @@ input.narrow {
 .sys-new .row input {
   flex: 1;
 }
+.sys-tpl-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sys-tpl-search {
+  margin-left: auto;
+  min-width: 220px;
+}
+.sys-tpl-group h4 {
+  margin: 14px 0 6px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
 .sys-templates {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -3484,4 +3619,238 @@ input.narrow {
 .sys-passport img {
   max-width: 100%;
   border: 1px solid #ccc;
+}
+
+/* Bend points of a wire: drag to move, double-click to remove. */
+.sys-bend {
+  fill: var(--panel);
+  stroke-width: 2.5;
+  cursor: move;
+}
+.sys-bend:hover {
+  fill: var(--accent);
+}
+
+.sys-spin {
+  animation: sys-spin 0.6s linear infinite;
+}
+@keyframes sys-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sys-spin {
+    animation-duration: 3s;
+  }
+}
+
+/* Several parts: the frame being dragged */
+.sys-frame {
+  fill: color-mix(in srgb, var(--accent) 10%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+  vector-effect: non-scaling-stroke;
+}
+/* The net under the pointer, or the wires of the current assembly step, stand out. */
+.sys-canvas.net-focus .sys-wire:not(.net-on),
+.sys-canvas.step-focus .sys-wire:not(.net-on) {
+  opacity: 0.18;
+  transition: opacity 0.12s;
+}
+.sys-canvas.step-focus .sys-node:not(.step-on) {
+  opacity: 0.45;
+}
+.sys-wire.net-on .sys-wire-edge {
+  stroke: color-mix(in srgb, var(--accent) 70%, transparent);
+  stroke-width: 7;
+}
+.sys-pin.net-on .sys-pin-dot {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  fill: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+/* Breadboard holes take a wire like any pin; a used hole is marked. */
+.sys-pin.pin-hole .sys-pin-hit {
+  r: 6px;
+}
+.sys-pin.pin-hole.used .sys-pin-dot {
+  stroke: #444;
+  stroke-width: 1;
+  fill: #b8a46a;
+  r: 2.6px;
+}
+.sys-netlist ul {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+.sys-netlist h4,
+.sys-inspector h4 {
+  margin: 10px 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sys-align button {
+  min-width: 34px;
+  font-size: 15px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sys-canvas.net-focus .sys-wire {
+    transition: none;
+  }
+}
+
+/* Assembly */
+.sys-build-now {
+  position: sticky;
+  top: 0;
+  background: var(--panel, var(--bg));
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.sys-build-now .row {
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.sys-build-text {
+  font-size: 15px;
+  margin: 6px 0 2px;
+}
+.sys-build-list {
+  margin: 6px 0;
+  padding-left: 26px;
+}
+.sys-build-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 0;
+}
+.sys-build-list li.current {
+  font-weight: 600;
+}
+.sys-build-list li.done button {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.sys-build-list button.link {
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  white-space: normal;
+}
+.sys-build-print img {
+  max-width: 100%;
+}
+
+/* A sensor's scenario, under its slider */
+.sys-scenario {
+  display: grid;
+  gap: 4px;
+  margin-top: 4px;
+}
+.sys-scenario label {
+  display: grid;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.sys-scenario input[type="number"] {
+  width: 72px;
+}
+
+/* Emulation graphs: pin lanes and sensor charts */
+.sys-graphs {
+  position: relative;
+  margin-top: 6px;
+}
+.sys-graphs text {
+  font-size: 10px;
+  fill: var(--muted);
+}
+.sys-graphs .sys-chart-name {
+  fill: var(--fg);
+  font-weight: 600;
+}
+.sys-graph-base {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.sys-graph-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.sys-graph-dot {
+  fill: var(--accent);
+  stroke: var(--panel);
+  stroke-width: 2;
+}
+.sys-graph-cursor {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.sys-graph-tip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12px;
+  padding: 4px 0;
+  border-top: 1px solid var(--border);
+}
+
+/* Rule builder: When / If / Do cards */
+.sys-rule-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.sys-rule-card > b {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.sys-rule-card input[type="color"] {
+  width: 36px;
+  padding: 0;
+}
+.sys-rule-card > .row > select:first-child {
+  flex: 1 1 100%;
+  max-width: none;
+}
+
+/* Deploy history under Versions */
+.sys-deploys {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+.sys-deploys ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sys-deploys .row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.sys-deploy-item {
+  font-size: 12px;
+  margin-left: 12px;
 }
