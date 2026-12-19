@@ -505,7 +505,7 @@ dependencies = [
 
 [[package]]
 name = "boardit-app"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "boardit-core",
  "boardit-diag",
@@ -546,7 +546,7 @@ dependencies = [
 
 [[package]]
 name = "boardit-cli"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "boardit-core",
@@ -565,7 +565,7 @@ dependencies = [
 
 [[package]]
 name = "boardit-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "directories",
  "regex",
@@ -579,7 +579,7 @@ dependencies = [
 
 [[package]]
 name = "boardit-diag"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "boardit-core",
  "boardit-discovery",
@@ -592,7 +592,7 @@ dependencies = [
 
 [[package]]
 name = "boardit-discovery"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "boardit-core",
  "mdns-sd",
@@ -606,7 +606,7 @@ dependencies = [
 
 [[package]]
 name = "boardit-esp"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "boardit-core",
  "espflash",
@@ -621,7 +621,7 @@ dependencies = [
 
 [[package]]
 name = "boardit-gpio"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "boardit-core",
  "serde",
@@ -630,7 +630,7 @@ dependencies = [
 
 [[package]]
 name = "boardit-mcp"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "boardit-core",
  "boardit-diag",
@@ -650,7 +650,7 @@ dependencies = [
 
 [[package]]
 name = "boardit-provision"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64ct",
  "hex",
@@ -670,7 +670,7 @@ dependencies = [
 
 [[package]]
 name = "boardit-recipes"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "boardit-ssh",
  "serde",
@@ -680,7 +680,7 @@ dependencies = [
 
 [[package]]
 name = "boardit-ssh"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "boardit-core",
  "rand",
@@ -694,7 +694,7 @@ dependencies = [
 
 [[package]]
 name = "boardit-system"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "boardit-core",
  "boardit-esp",
@@ -706,7 +706,7 @@ dependencies = [
 
 [[package]]
 name = "boardit-telemetry"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "boardit-core",
  "serde",

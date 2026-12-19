@@ -34,17 +34,24 @@
     "nearby": "Nearby ({count})",
     "searching": "Looking for Raspberry Pi boards on the network…",
     "noneFound": "No other boards found on the network. ",
-    "why": "Why?",
     "cantSee": "Can't see my board",
     "newBoard": "New board",
     "diagnostics": "Diagnose",
     "forget": "Forget",
     "forgetTitle": "Forget board",
     "forgetAsk": "Remove “{name}” from the list?",
-    "sshOff": "SSH off",
     "tailnet": "Boards in Tailscale",
     "tailnetHint": "Linux machines in your tailnet. BoardIt connects to their Tailscale address.",
-    "offline": "offline"
+    "offline": "offline",
+    "stateOnline": "Online",
+    "stateOffline": "Offline",
+    "stateNoSsh": "SSH off",
+    "stateOnlineHint": "The board is on the network and accepts SSH",
+    "stateOfflineHint": "The board is not on the network now: it is off, on another network or has a new address. \"Check connection\" finds the cause",
+    "stateNoSshHint": "The board is on the network but SSH is off on it: see how to turn it on",
+    "checkLink": "Check connection",
+    "howSsh": "How to turn on SSH",
+    "findCause": "Find the cause"
   },
   "hostKey": {
     "title": "New board",
@@ -1809,7 +1816,9 @@
       "scanI2c": "Find I2C sensors",
       "scanNone": "Nothing found on the I2C bus",
       "scanPresent": "already on the canvas",
-      "scanUnknown": "unknown device"
+      "scanUnknown": "unknown device",
+      "turn": "Turn",
+      "turnHint": "Turn the part a quarter turn clockwise (R key)"
     },
     "rule": {
       "title": "Rules",
@@ -1891,6 +1900,12 @@
         "clean": "Make the Checks show no errors"
       },
       "finished": "Lesson done! Start the emulation and see it work."
-    }
+    },
+    "powerLabels": "Power as labels",
+    "powerLabelsHint": "Show power and ground as symbols at the pins instead of wires",
+    "allLabels": "All pin names",
+    "allLabelsHint": "Name every board pin, not only the wired ones",
+    "arrange": "Arrange",
+    "arrangeHint": "Place the parts around the boards by their wires"
   }
 }

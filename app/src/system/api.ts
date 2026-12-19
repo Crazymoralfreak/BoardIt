@@ -14,6 +14,8 @@ export interface SysNode {
   label: string;
   x: number;
   y: number;
+  /** Turned clockwise on the layout view, degrees: 0, 90, 180, 270. */
+  rot?: number;
   props?: Record<string, unknown>;
   binding?: Binding;
 }
@@ -116,7 +118,15 @@ export interface PartDef {
   props?: Record<string, unknown>;
   bomNote?: string;
   bomNoteRu?: string;
+  /** Pin headers in physical order (boards and microcontrollers). */
+  headers?: Header[];
   custom: boolean;
+}
+
+/** One row of a board's pins as it is on the real board; `pin` is absent for EN, RST… */
+export interface Header {
+  name: string;
+  pins: { label: string; pin?: string }[];
 }
 
 export interface Finding {

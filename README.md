@@ -322,3 +322,6 @@ diagnostics report with personal data removed, ready to attach to an issue.
 ## License
 
 [Apache-2.0](LICENSE)
+
+Part drawings on the System canvas come from [Wokwi Elements](https://github.com/wokwi/wokwi-elements)
+(MIT License, © Uri Shaked); the boards are drawn by BoardIt.

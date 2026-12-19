@@ -66,9 +66,17 @@ impl B {
             label: label.into(),
             x,
             y,
+            rot: 0,
             props: Default::default(),
             binding: None,
         });
+        self
+    }
+    /// Turns the last node added clockwise (the layout «Arrange» gives).
+    fn turned(&mut self, rot: u16) -> &mut Self {
+        if let Some(n) = self.s.nodes.last_mut() {
+            n.rot = rot;
+        }
         self
     }
     fn wire(&mut self, a: (&str, &str), b: (&str, &str)) -> &mut Self {
@@ -117,11 +125,12 @@ pub fn get(id: &str) -> Option<System> {
     match id {
         "smart-relay" => {
             b = B::new("Умное реле", "Кнопка на Pi → MQTT → реле на ESP32");
-            b.node("n1", "rpi5", "Raspberry Pi", 80.0, 60.0)
-                .node("n2", "esp32-devkitc", "ESP32", 640.0, 60.0)
-                .node("n3", "button", "Кнопка", -160.0, 160.0)
-                .node("n4", "mqtt-broker", "MQTT", 380.0, 480.0)
-                .node("n5", "relay", "Реле", 920.0, 160.0)
+            b.node("n1", "rpi5", "Raspberry Pi", 0.0, 0.0)
+                .node("n2", "esp32-devkitc", "ESP32", 1430.0, 0.0)
+                .node("n3", "button", "Кнопка", 580.0, 110.0)
+                .node("n4", "mqtt-broker", "MQTT", 780.0, -200.0)
+                .node("n5", "relay", "Реле", 870.0, 180.0)
+                .turned(180)
                 .wire(("n3", "SIG"), ("n1", "GPIO17"))
                 .wire(("n3", "GND"), ("n1", "GND-9"))
                 .wire(("n5", "IN"), ("n2", "GPIO26"))
@@ -157,11 +166,13 @@ pub fn get(id: &str) -> Option<System> {
         }
         "watering" => {
             b = B::new("Полив растений", "Сухая земля → насос на 5 секунд");
-            b.node("n1", "esp32-devkitc", "ESP32", 80.0, 60.0)
-                .node("n2", "soil", "Датчик почвы", -180.0, 120.0)
-                .node("n3", "psu-5v", "Блок питания", 80.0, 520.0)
-                .node("n4", "relay", "Реле насоса", 420.0, 120.0)
-                .node("n5", "pump", "Насос", 700.0, 200.0)
+            b.node("n1", "esp32-devkitc", "ESP32", 690.0, 0.0)
+                .node("n2", "soil", "Датчик почвы", 0.0, 60.0)
+                .turned(180)
+                .node("n3", "psu-5v", "Блок питания", 570.0, 520.0)
+                .node("n4", "relay", "Реле насоса", 80.0, 270.0)
+                .turned(180)
+                .node("n5", "pump", "Насос", 550.0, 790.0)
                 .wire(("n2", "VCC"), ("n1", "3V3"))
                 .wire(("n2", "GND"), ("n1", "GND"))
                 .wire(("n2", "DO"), ("n1", "GPIO34"))
@@ -199,11 +210,13 @@ pub fn get(id: &str) -> Option<System> {
                 "Охранная сигнализация",
                 "Движение → светодиод и сообщение в Telegram",
             );
-            b.node("n1", "rpi5", "Raspberry Pi", 80.0, 60.0)
-                .node("n2", "pir", "Датчик движения", -200.0, 100.0)
-                .node("n3", "led", "Тревога", 460.0, 200.0)
-                .node("n4", "mqtt-broker", "MQTT", 420.0, 480.0)
-                .node("n5", "telegram", "Telegram", 680.0, 480.0)
+            b.node("n1", "rpi5", "Raspberry Pi", 0.0, 0.0)
+                .node("n2", "pir", "Датчик движения", 630.0, 10.0)
+                .turned(90)
+                .node("n3", "led", "Тревога", 630.0, 250.0)
+                .turned(90)
+                .node("n4", "mqtt-broker", "MQTT", 130.0, -200.0)
+                .node("n5", "telegram", "Telegram", -80.0, -200.0)
                 .wire(("n2", "VCC"), ("n1", "5V-2"))
                 .wire(("n2", "GND"), ("n1", "GND-6"))
                 .wire(("n2", "OUT"), ("n1", "GPIO4"))
@@ -242,11 +255,13 @@ pub fn get(id: &str) -> Option<System> {
                 "Метеостанция",
                 "BME280 и OLED на I2C, показания в Home Assistant",
             );
-            b.node("n1", "rpi5", "Raspberry Pi", 80.0, 60.0)
-                .node("n2", "bme280", "BME280", -220.0, 80.0)
-                .node("n3", "oled", "Экран", 460.0, 80.0)
-                .node("n4", "mqtt-broker", "MQTT", 420.0, 480.0)
-                .node("n5", "home-assistant", "Home Assistant", 680.0, 480.0)
+            b.node("n1", "rpi5", "Raspberry Pi", 0.0, 0.0)
+                .node("n2", "bme280", "BME280", 670.0, 40.0)
+                .turned(90)
+                .node("n3", "oled", "Экран", 670.0, 200.0)
+                .turned(270)
+                .node("n4", "mqtt-broker", "MQTT", 130.0, -200.0)
+                .node("n5", "home-assistant", "Home Assistant", -80.0, -200.0)
                 .wire(("n2", "VCC"), ("n1", "3V3-1"))
                 .wire(("n2", "GND"), ("n1", "GND-6"))
                 .wire(("n2", "SDA"), ("n1", "GPIO2"))
