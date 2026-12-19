@@ -2,8 +2,16 @@ import { describe, expect, it } from "vitest";
 import type { PartDef, System } from "./api";
 import { arrange } from "./arrange";
 import { partArt } from "./art/geom";
-import { footprint, linkJobs, obstacles, pinPos, routeWires, wireJobs } from "./geometry";
-import { routeAll, type Pt, type Rect } from "./route";
+import {
+  captionAt,
+  footprint,
+  linkJobs,
+  obstacles,
+  pinPos,
+  routeWires,
+  wireJobs,
+} from "./geometry";
+import { routeAll, SPACING, type Pt, type Rect } from "./route";
 import fixture from "./fixtures/library.json";
 
 const parts = fixture.parts as unknown as PartDef[];
@@ -116,6 +124,23 @@ describe("wires on the layout view", () => {
     }
   });
 
+  it("names stand clear of other names and parts", () => {
+    const hit = (a: Rect, b: Rect) =>
+      a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    for (const t of templates) {
+      const s = arrange(t, defs);
+      const cap = s.nodes.map((n) => captionAt(n, defs.get(n.part)).box);
+      const foot = s.nodes.map((n) => footprint(n, defs.get(n.part)));
+      for (let i = 0; i < cap.length; i++)
+        for (let j = 0; j < cap.length; j++) {
+          if (i === j) continue;
+          const who = `${t.name}: «${s.nodes[i].label}» and «${s.nodes[j].label}»`;
+          expect(i < j && hit(cap[i], cap[j]), `${who} names`).toBe(false);
+          expect(hit(cap[i], foot[j]), `${who} part`).toBe(false);
+        }
+    }
+  });
+
   it("keeps wires apart: no two share a stretch", () => {
     for (const t of templates) {
       const s = arrange(t, defs);
@@ -148,6 +173,49 @@ describe("wires on the layout view", () => {
                 ).toBeLessThanOrEqual(1);
               }
     }
+  });
+
+  it("wires of different nets run at least SPACING apart side by side", () => {
+    const worst: string[] = [];
+    for (const t of templates) {
+      const s = arrange(t, defs);
+      const jobs = wireJobs(s, defs);
+      const r = routeWires(s, defs);
+      // Nets by shared pins.
+      const parent = new Map<string, string>();
+      const find = (k: string): string => {
+        const p = parent.get(k) ?? k;
+        if (p === k) return k;
+        const root = find(p);
+        parent.set(k, root);
+        return root;
+      };
+      const key = (e: { node: string; pin: string }) => `${e.node}/${e.pin}`;
+      for (const w of s.wires) parent.set(find(key(w.a)), find(key(w.b)));
+      const net = (i: number) => find(key(s.wires[i].a));
+      const segs = s.wires.map((w) => {
+        const pts = middle(r.get(w.id)!, jobs, w.id);
+        return pts.slice(1).map((p, i) => [pts[i], p] as const);
+      });
+      for (let i = 0; i < segs.length; i++)
+        for (let j = i + 1; j < segs.length; j++) {
+          if (net(i) === net(j)) continue;
+          for (const [a, b] of segs[i])
+            for (const [c, d] of segs[j]) {
+              const h = a.y === b.y && c.y === d.y;
+              const v = a.x === b.x && c.x === d.x;
+              if (!h && !v) continue;
+              const gap = h ? Math.abs(a.y - c.y) : Math.abs(a.x - c.x);
+              const [p0, p1, q0, q1] = h ? [a.x, b.x, c.x, d.x] : [a.y, b.y, c.y, d.y];
+              const run =
+                Math.min(Math.max(p0, p1), Math.max(q0, q1)) -
+                Math.max(Math.min(p0, p1), Math.min(q0, q1));
+              if (gap > 0.5 && gap < SPACING - 0.01 && run > 20)
+                worst.push(`${t.name}: ${s.wires[i].id}/${s.wires[j].id} ${gap}px for ${run}px`);
+            }
+        }
+    }
+    expect(worst).toEqual([]);
   });
 
   it("routes links around the parts too", () => {

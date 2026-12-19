@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.1.3
+
+- System panel: drag the splitter above the bottom panel (double-click folds it), or open it to
+  the full height; the size is remembered. The toolbar no longer wraps: what does not fit goes
+  under "⋯".
+- Code tab: a real editor (highlighting, line numbers, search, wrap) with Copy and Save. Edits
+  are kept in the system and used by Deploy all; when the wiring changes after an edit, BoardIt
+  says so and shows the difference. "Open in VS Code" opens the programs as a folder, or the
+  board itself over Remote-SSH. Agents read and change the code over MCP (`system_code_set`).
+- Bend points on wires: double-click a wire to add one, drag it, double-click it to remove it.
+  Parallel wires keep apart and captions no longer overlap.
+- 25 new parts: potentiometer, photoresistor, MQ-2/MQ-135, water level and float sensors, reed
+  switch, touch button, slide switch, WS2812 strip, RGB LED, TM1637, LCD 2004, HX711, INA219,
+  ADS1115, RC522 RFID, L298N with motors, ULN2003 stepper, fan, 12 V lock, MOSFET module, 12 V
+  supply, DS1307, microSD, breadboard. Each one is drawn, emulated, checked and in the code.
+- 15 new templates in four groups (home and greenhouse, security, learning, monitoring), each with a
+  working diagram, rules and code; the New System window groups them and has a search.
+- Canvas: hover or click a pin or wire to light up its whole net; select with a frame or
+  Shift-click, move, align, delete, copy and paste with the wires (also between systems).
+- Build mode: the wiring as numbered steps, power first, with check marks; a step with an I2C
+  sensor can be checked on the bound board with a bus scan.
+- Breadboard: parts plugged into its holes join through its rows and rails, in checks,
+  emulation and code.
+- Emulation: sensor scenarios (ramp, day curve, steps, noise), speed up to ×1000, and graphs of
+  pin levels and sensor values; switches and RFID cards are worked from the canvas.
+- Rules without code: "When → If → Do" cards, with conditions (sensor, pin level, time of day),
+  RFID cards, PWM, strip colour and stepper actions.
+- Wokwi: open a Wokwi `diagram.json` (with its sketch or `main.py`) as a system, and save an
+  ESP32 or Arduino Uno with its parts as a Wokwi project to run the real firmware there.
+- Deploy history: Deploy all keeps what went where; Versions shows it, compares the code with
+  today's and puts an earlier version back after a confirmation.
+
 ## 0.1.2
 
 - System canvas redrawn: the Layout view shows boards and parts as they look, at their real

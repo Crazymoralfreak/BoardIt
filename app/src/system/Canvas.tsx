@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import type { End, Finding, LinkKind, PartDef, Snapshot, System, Wire } from "./api";
+import type { End, Finding, LinkKind, PartDef, Snapshot, SysNode, System, Wire } from "./api";
 import { PartArt, Turn } from "./art/Art";
 import { nodeArt, partArt, tagWidth, TAG_H, type Art, type ArtPin, type Dir } from "./art/geom";
 import {
@@ -20,8 +20,19 @@ import {
   type ViewMode,
 } from "./geometry";
 import { quickPath, roundedPath, routeAll, stub, type Pt, type Rect, type Term } from "./route";
+import { insertBend } from "./bends";
+import { mounted, netMembers, netsOf, nodesIn } from "./edit";
 
-export type Selection = { type: "node" | "wire" | "link"; id: string } | null;
+export type Selection =
+  { type: "node" | "wire" | "link"; id: string } | { type: "nodes"; ids: string[] } | null;
+
+/** Is the node selected, alone or with others? */
+export const isSelected = (sel: Selection, id: string) =>
+  (sel?.type === "node" && sel.id === id) || (sel?.type === "nodes" && sel.ids.includes(id));
+
+/** The selected nodes, one or several. */
+export const selectedNodes = (sel: Selection): string[] =>
+  sel?.type === "node" ? [sel.id] : sel?.type === "nodes" ? sel.ids : [];
 
 /** What a real board bound to a node reports. */
 export interface Live {
@@ -38,6 +49,8 @@ export interface CanvasHandle {
   svg: () => SVGSVGElement | null;
   fit: () => void;
   focus: (node: string) => void;
+  /** The part of the drawing on screen, in drawing units. */
+  visible: () => { x: number; y: number; w: number; h: number } | null;
 }
 
 interface Props {
@@ -56,34 +69,59 @@ interface Props {
   powerLabels: boolean;
   /** Names of every pin of the boards, not only the wired ones. */
   allLabels: boolean;
-  labels: { on: string; missing: string; offline: string; linkHint: string };
+  labels: { on: string; missing: string; offline: string; linkHint: string; bendHint: string };
   onSelect: (s: Selection) => void;
   onMoveStart: () => void;
   onMove: (id: string, x: number, y: number) => void;
+  /** Several parts dragged together. */
+  onMoveMany: (moves: { id: string; x: number; y: number }[]) => void;
+  /** A drag of these parts ended (they may now sit in a breadboard). */
+  onMoveEnd: (ids: string[]) => void;
+  /** Wires of the current assembly step: the rest of the drawing fades. */
+  focusWires?: Set<string>;
   onWire: (a: End, b: End) => void;
   onLink: (a: string, b: string) => void;
   onSimInput: (node: string, input: string, value: number) => void;
   onDropPart: (part: string, x: number, y: number) => void;
   onOpenNode: (id: string) => void;
+  /** Before a bend point is added, moved or removed (one undo step). */
+  onBendStart: () => void;
+  /** A wire's bend points changed. */
+  onBend: (wire: string, points: [number, number][]) => void;
 }
 
 type Drag =
   | { kind: "pan"; sx: number; sy: number; vx: number; vy: number }
   | { kind: "node"; id: string; dx: number; dy: number; started: boolean; sx: number; sy: number }
-  | { kind: "wire"; from: End; pos: PinPos };
+  | {
+      kind: "group";
+      start: { id: string; x: number; y: number }[];
+      cx: number;
+      cy: number;
+      started: boolean;
+      sx: number;
+      sy: number;
+    }
+  | { kind: "frame"; x: number; y: number; add: string[] }
+  | { kind: "wire"; from: End; pos: PinPos }
+  | { kind: "bend"; wire: string; index: number; started: boolean; sx: number; sy: number };
 
 const LEVEL_RANK = { error: 0, warning: 1, info: 2 } as const;
+const snap10 = (v: number) => Math.round(v / 10) * 10;
 
 export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [view, setView] = useState({ x: 40, y: 40, k: 1 });
   const viewRef = useRef(view);
   const drag = useRef<Drag | null>(null);
+  const [hoverWire, setHoverWire] = useState<string | null>(null);
   const [rubber, setRubber] = useState<{ from: PinPos; x: number; y: number } | null>(null);
   const [linkFrom, setLinkFrom] = useState<string | null>(null);
   const [hoverPin, setHoverPin] = useState<string | null>(null);
   /** The node being dragged: its wires are drawn simply until it is dropped. */
   const [dragging, setDragging] = useState<string | null>(null);
+  const [frame, setFrame] = useState<Rect | null>(null);
+  const [hoverNet, setHoverNet] = useState<{ pin?: string; wire?: string } | null>(null);
   const pressed = useRef<string | null>(null);
   const downOn = useRef<string | null>(null);
 
@@ -97,14 +135,47 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
     return { x: (cx - r.left - v.x) / v.k, y: (cy - r.top - v.y) / v.k };
   };
 
+  const blockBox = (n: SysNode) => ({ x: n.x, y: n.y, ...nodeBox(p.defs.get(n.part), p.mode, n) });
+
+  // A fit asked for while the canvas had no size (the panel over it) waits until it has one.
+  const fitLater = useRef(false);
   const fit = () => {
     const el = svgRef.current;
     if (!el) return;
-    const b = bounds(p.sys, p.defs, p.mode);
+    // What is drawn, wires and captions included; the parts alone if the drawing has no box yet.
+    let b = bounds(p.sys, p.defs, p.mode);
+    const world = el.querySelector<SVGGElement>('g[data-export="view"]');
+    try {
+      const d = world?.getBBox();
+      if (d && d.width > 0 && d.height > 0) {
+        b = { x: d.x - 24, y: d.y - 24, w: d.width + 48, h: d.height + 48 };
+      }
+    } catch {
+      // Not rendered yet: keep the parts' box.
+    }
     const r = el.getBoundingClientRect();
+    if (r.width < 40 || r.height < 40) {
+      fitLater.current = true;
+      return;
+    }
+    fitLater.current = false;
     const k = Math.min(1.4, Math.max(0.2, Math.min(r.width / b.w, r.height / b.h)));
     setView({ k, x: (r.width - b.w * k) / 2 - b.x * k, y: (r.height - b.h * k) / 2 - b.y * k });
   };
+
+  const fitRef = useRef(fit);
+  useEffect(() => {
+    fitRef.current = fit;
+  });
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      if (fitLater.current) fitRef.current();
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useImperativeHandle(ref, () => ({
     svg: () => svgRef.current,
@@ -116,6 +187,17 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
       const c = center(n, p.defs.get(n.part), p.mode);
       const r = el.getBoundingClientRect();
       setView((v) => ({ ...v, x: r.width / 2 - c.x * v.k, y: r.height / 2 - c.y * v.k }));
+    },
+    visible: () => {
+      const el = svgRef.current;
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return {
+        x: -view.x / view.k,
+        y: -view.y / view.k,
+        w: r.width / view.k,
+        h: r.height / view.k,
+      };
     },
   }));
 
@@ -152,12 +234,61 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
         }
         const c = toCanvas(e.clientX, e.clientY);
         p.onMove(d.id, Math.round((c.x - d.dx) / 10) * 10, Math.round((c.y - d.dy) / 10) * 10);
+      } else if (d.kind === "group") {
+        if (!d.started) {
+          if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 3) return;
+          d.started = true;
+          p.onMoveStart();
+        }
+        const c = toCanvas(e.clientX, e.clientY);
+        const dx = Math.round((c.x - d.cx) / 10) * 10;
+        const dy = Math.round((c.y - d.cy) / 10) * 10;
+        p.onMoveMany(d.start.map((n) => ({ id: n.id, x: n.x + dx, y: n.y + dy })));
+      } else if (d.kind === "frame") {
+        const c = toCanvas(e.clientX, e.clientY);
+        setFrame({
+          x: Math.min(d.x, c.x),
+          y: Math.min(d.y, c.y),
+          w: Math.abs(c.x - d.x),
+          h: Math.abs(c.y - d.y),
+        });
+      } else if (d.kind === "bend") {
+        if (!d.started) {
+          if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 3) return;
+          d.started = true;
+          p.onBendStart();
+        }
+        const w = p.sys.wires.find((x) => x.id === d.wire);
+        if (!w?.points) return;
+        const c = toCanvas(e.clientX, e.clientY);
+        const pts = w.points.map((q, i): [number, number] =>
+          i === d.index ? [snap10(c.x), snap10(c.y)] : q,
+        );
+        p.onBend(d.wire, pts);
       } else {
         const c = toCanvas(e.clientX, e.clientY);
         setRubber({ from: d.pos, x: c.x, y: c.y });
       }
     };
     const up = () => {
+      const d = drag.current;
+      if (d?.kind === "node" && d.started) p.onMoveEnd([d.id]);
+      if (d?.kind === "group" && d.started) p.onMoveEnd(d.start.map((n) => n.id));
+      if (d?.kind === "frame") {
+        setFrame((f) => {
+          if (f && (f.w > 4 || f.h > 4)) {
+            const ids = [...new Set([...d.add, ...nodesIn(p.sys, p.defs, f, p.mode, blockBox)])];
+            p.onSelect(
+              ids.length > 1
+                ? { type: "nodes", ids }
+                : ids.length
+                  ? { type: "node", id: ids[0] }
+                  : null,
+            );
+          }
+          return null;
+        });
+      }
       drag.current = null;
       setRubber(null);
       setDragging(null);
@@ -189,9 +320,16 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
 
   const startBg = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
+    setLinkFrom(null);
+    // Shift+drag on the empty canvas: a frame that selects the parts it touches.
+    if (e.shiftKey && p.tool === "select") {
+      const c = toCanvas(e.clientX, e.clientY);
+      drag.current = { kind: "frame", x: c.x, y: c.y, add: selectedNodes(p.selection) };
+      setFrame({ x: c.x, y: c.y, w: 0, h: 0 });
+      return;
+    }
     drag.current = { kind: "pan", sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y };
     p.onSelect(null);
-    setLinkFrom(null);
   };
 
   // A click with no mouse press before it (keyboard, screen readers, automation) presses the
@@ -205,6 +343,8 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
     } else if (def?.sim === "pir") {
       const m = Number(p.snapshot.nodes[id]?.motion ?? 0);
       p.onSimInput(id, "motion", m > 0.5 ? 0 : 1);
+    } else if (def?.sim === "switch") {
+      p.onSimInput(id, "toggle", 0);
     }
   };
 
@@ -221,6 +361,8 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
       } else if (def?.sim === "pir") {
         const m = Number(p.snapshot.nodes[id]?.motion ?? 0);
         p.onSimInput(id, "motion", m > 0.5 ? 0 : 1);
+      } else if (def?.sim === "switch") {
+        p.onSimInput(id, "toggle", 0);
       }
     }
     if (p.tool === "link" && p.editable) {
@@ -230,8 +372,34 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
       } else setLinkFrom(id);
       return;
     }
-    p.onSelect({ type: "node", id });
     const c = toCanvas(e.clientX, e.clientY);
+    const chosen = selectedNodes(p.selection);
+    if (e.shiftKey) {
+      // Shift+click adds the part to the selection or takes it out.
+      const ids = chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id];
+      p.onSelect(
+        ids.length > 1 ? { type: "nodes", ids } : ids.length ? { type: "node", id: ids[0] } : null,
+      );
+      return;
+    }
+    // A part on a breadboard moves on its own; the breadboard takes its parts along.
+    const group = chosen.length > 1 && chosen.includes(id) ? chosen : [id];
+    if (group.length > 1 || mounted(p.sys, id).length) {
+      if (group.length === 1) p.onSelect({ type: "node", id });
+      const all = new Set(group);
+      for (const g of group) for (const m of mounted(p.sys, g)) all.add(m);
+      drag.current = {
+        kind: "group",
+        start: p.sys.nodes.filter((x) => all.has(x.id)).map((x) => ({ id: x.id, x: x.x, y: x.y })),
+        cx: c.x,
+        cy: c.y,
+        started: false,
+        sx: e.clientX,
+        sy: e.clientY,
+      };
+      return;
+    }
+    p.onSelect({ type: "node", id });
     drag.current = {
       kind: "node",
       id,
@@ -270,6 +438,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
 
   const snap = p.snapshot;
   const sel = p.selection;
+  const isBoardNode = (n: SysNode) => p.defs.get(n.part)?.sim === "breadboard";
   const layout = p.mode === "layout";
 
   // ---------- Routing (layout view) ----------
@@ -283,7 +452,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
         p.sys.nodes
           .filter((n) => n.id !== dragging)
           .map((n) => [n.id, n.part, n.x, n.y, n.rot ?? 0, n.label]),
-        p.sys.wires.map((w) => [w.id, w.a, w.b]),
+        p.sys.wires.map((w) => [w.id, w.a, w.b, w.points ?? null, !!w.plug]),
         p.sys.links.map((l) => [l.id, l.a, l.b]),
         p.powerLabels,
         dragging,
@@ -301,7 +470,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
         const kind = powerKind(w, p.sys, p.defs)!;
         obs.push(flagBox(j.a, flagText(kind)), flagBox(j.b, flagText(kind)));
       }
-    const wires = wireJobs(p.sys, p.defs, asLabel).filter((j) => {
+    const wires = wireJobs(p.sys, p.defs, (w) => !!w.plug || asLabel(w)).filter((j) => {
       const w = p.sys.wires.find((x) => x.id === j.id)!;
       return !moving({ a: w.a.node, b: w.b.node });
     });
@@ -315,7 +484,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
   const wirePaths = new Map(routed.wires);
   const linkPaths = new Map(routed.links);
   if (layout && dragging) {
-    for (const j of wireJobs(p.sys, p.defs, asLabel))
+    for (const j of wireJobs(p.sys, p.defs, (w) => !!w.plug || asLabel(w)))
       if (!wirePaths.has(j.id)) wirePaths.set(j.id, quickPath(j.a, j.b));
     for (const j of linkJobs(p.sys, p.defs))
       if (!linkPaths.has(j.id)) linkPaths.set(j.id, quickPath(j.a, j.b));
@@ -325,6 +494,29 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
     p.sys.wires.flatMap((w) => [`${w.a.node}/${w.a.pin}`, `${w.b.node}/${w.b.pin}`]),
   );
   const wiring = rubber !== null;
+
+  // The net under the pointer, or of the selected wire: lit up, the rest faded.
+  const nets = useMemo(() => netsOf(p.sys, p.defs), [p.sys, p.defs]);
+  const netFocus = (() => {
+    if (wiring || dragging) return null;
+    const w = hoverNet?.wire ?? (sel?.type === "wire" ? sel.id : undefined);
+    const wire = w ? p.sys.wires.find((x) => x.id === w) : undefined;
+    const k = hoverNet?.pin ?? (wire ? `${wire.a.node}/${wire.a.pin}` : undefined);
+    const net = k !== undefined ? nets.get(k) : undefined;
+    if (net === undefined) return null;
+    const m = netMembers(p.sys, nets, net);
+    // A lone pin with nothing on it is not worth fading the drawing for.
+    return m.wires.size ? m : null;
+  })();
+  const focus = p.focusWires?.size ? p.focusWires : null;
+  const focusPins = new Set(
+    focus
+      ? p.sys.wires
+          .filter((w) => focus.has(w.id))
+          .flatMap((w) => [`${w.a.node}/${w.a.pin}`, `${w.b.node}/${w.b.pin}`])
+      : [],
+  );
+  const focusNodes = new Set([...focusPins].map((k) => k.split("/")[0]));
 
   /** Ground and supply symbols where power wires are shown as labels. */
   const flags: { key: string; t: Term; kind: "gnd" | number; color: string }[] = [];
@@ -369,7 +561,13 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
   return (
     <svg
       ref={svgRef}
-      className={`sys-canvas ${p.tool === "link" ? "linking" : ""} ${layout ? "real" : "blocks"}`}
+      className={[
+        "sys-canvas",
+        p.tool === "link" ? "linking" : "",
+        layout ? "real" : "blocks",
+        netFocus ? "net-focus" : "",
+        focus ? "step-focus" : "",
+      ].join(" ")}
       onMouseDown={startBg}
       onDragOver={(e) => e.preventDefault()}
       onDrop={onDrop}
@@ -432,102 +630,106 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
           </>
         )}
 
-        {/* Parts */}
-        {p.sys.nodes.map((n) => {
-          const def = p.defs.get(n.part);
-          const st = snap?.nodes[n.id];
-          const lv = p.live.get(n.id);
-          const level = nodeLevel.get(n.id);
-          const selected = sel?.type === "node" && sel.id === n.id;
-          const pressable = !!snap && (def?.sim === "button" || def?.sim === "pir");
-          const cls = [
-            "sys-node",
-            `cat-${def?.category ?? "unknown"}`,
-            selected ? "selected" : "",
-            st?.on === true ? "on" : "",
-            level ? `has-${level}` : "",
-            linkFrom === n.id ? "link-from" : "",
-            lv?.missing ? "missing" : "",
-            pressable ? "pressable" : "",
-          ].join(" ");
-          const handlers = {
-            onMouseDown: (e: React.MouseEvent) => startNode(e, n.id),
-            onClick: () => {
-              if (downOn.current !== n.id) tapNode(n.id);
-              downOn.current = null;
-            },
-            onDoubleClick: () => p.onOpenNode(n.id),
-            ...(pressable
-              ? {
-                  role: "button",
-                  tabIndex: 0,
-                  "aria-label": n.label,
-                  onKeyDown: (e: React.KeyboardEvent) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      tapNode(n.id);
-                    }
-                  },
-                }
-              : {}),
-          };
-          if (!layout) {
-            const box = nodeBox(def, p.mode);
-            const name = def ? (p.russian ? def.nameRu : def.name) : n.part;
-            const tags = caption(n.id);
+        {/* Parts: breadboards under what is plugged into them */}
+        {[...p.sys.nodes]
+          .sort((a, b) => Number(isBoardNode(b)) - Number(isBoardNode(a)))
+          .map((n) => {
+            const def = p.defs.get(n.part);
+            const st = snap?.nodes[n.id];
+            const lv = p.live.get(n.id);
+            const level = nodeLevel.get(n.id);
+            const selected = isSelected(sel, n.id);
+            const pressable =
+              !!snap && (def?.sim === "button" || def?.sim === "pir" || def?.sim === "switch");
+            const cls = [
+              "sys-node",
+              `cat-${def?.category ?? "unknown"}`,
+              selected ? "selected" : "",
+              st?.on === true ? "on" : "",
+              level ? `has-${level}` : "",
+              linkFrom === n.id ? "link-from" : "",
+              lv?.missing ? "missing" : "",
+              pressable ? "pressable" : "",
+              focus && focusNodes.has(n.id) ? "step-on" : "",
+            ].join(" ");
+            const handlers = {
+              onMouseDown: (e: React.MouseEvent) => startNode(e, n.id),
+              onClick: () => {
+                if (downOn.current !== n.id) tapNode(n.id);
+                downOn.current = null;
+              },
+              onDoubleClick: () => p.onOpenNode(n.id),
+              ...(pressable
+                ? {
+                    role: "button",
+                    tabIndex: 0,
+                    "aria-label": n.label,
+                    onKeyDown: (e: React.KeyboardEvent) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        tapNode(n.id);
+                      }
+                    },
+                  }
+                : {}),
+            };
+            if (!layout) {
+              const box = nodeBox(def, p.mode);
+              const name = def ? (p.russian ? def.nameRu : def.name) : n.part;
+              const tags = caption(n.id);
+              return (
+                <g key={n.id} transform={`translate(${n.x},${n.y})`} className={cls} {...handlers}>
+                  <rect className="sys-node-box" width={box.w} height={box.h} rx={10} />
+                  <rect className="sys-node-head" width={6} height={box.h} rx={3} />
+                  <text x={18} y={26} className="sys-node-label">
+                    {n.label}
+                  </text>
+                  <text x={18} y={46} className="sys-node-part">
+                    {name}
+                  </text>
+                  {st?.on === true && (
+                    <text x={box.w - 10} y={26} className="sys-node-on" textAnchor="end">
+                      ● {p.labels.on}
+                    </text>
+                  )}
+                  {tags.length > 0 && (
+                    <text x={0} y={-10} className="sys-tag">
+                      {tags.join(" · ")}
+                    </text>
+                  )}
+                  {level && (
+                    <g transform={`translate(${box.w - 4},-4)`} className={`sys-badge ${level}`}>
+                      <circle r={9} />
+                      <text textAnchor="middle" y={4}>
+                        {level === "info" ? "i" : "!"}
+                      </text>
+                    </g>
+                  )}
+                  {n.binding && (
+                    <g
+                      transform="translate(-4,-4)"
+                      className={`sys-live ${lv?.online ? "online" : "offline"}`}
+                    >
+                      <circle r={6} />
+                      <title>{lv?.online ? (lv.title ?? "") : p.labels.offline}</title>
+                    </g>
+                  )}
+                </g>
+              );
+            }
+            const base = partArt(def);
+            const art = nodeArt(n, def);
             return (
               <g key={n.id} transform={`translate(${n.x},${n.y})`} className={cls} {...handlers}>
-                <rect className="sys-node-box" width={box.w} height={box.h} rx={10} />
-                <rect className="sys-node-head" width={6} height={box.h} rx={3} />
-                <text x={18} y={26} className="sys-node-label">
-                  {n.label}
-                </text>
-                <text x={18} y={46} className="sys-node-part">
-                  {name}
-                </text>
-                {st?.on === true && (
-                  <text x={box.w - 10} y={26} className="sys-node-on" textAnchor="end">
-                    ● {p.labels.on}
-                  </text>
-                )}
-                {tags.length > 0 && (
-                  <text x={0} y={-10} className="sys-tag">
-                    {tags.join(" · ")}
-                  </text>
-                )}
-                {level && (
-                  <g transform={`translate(${box.w - 4},-4)`} className={`sys-badge ${level}`}>
-                    <circle r={9} />
-                    <text textAnchor="middle" y={4}>
-                      {level === "info" ? "i" : "!"}
-                    </text>
-                  </g>
-                )}
-                {n.binding && (
-                  <g
-                    transform="translate(-4,-4)"
-                    className={`sys-live ${lv?.online ? "online" : "offline"}`}
-                  >
-                    <circle r={6} />
-                    <title>{lv?.online ? (lv.title ?? "") : p.labels.offline}</title>
-                  </g>
-                )}
+                <rect className="sys-part-hit" width={art.w} height={art.h} />
+                <g transform={turnTransform(base, art.rot)}>
+                  <Turn.Provider value={art.rot ?? 0}>
+                    <PartArt def={def} node={n} art={base} st={st} russian={p.russian} />
+                  </Turn.Provider>
+                </g>
               </g>
             );
-          }
-          const base = partArt(def);
-          const art = nodeArt(n, def);
-          return (
-            <g key={n.id} transform={`translate(${n.x},${n.y})`} className={cls} {...handlers}>
-              <rect className="sys-part-hit" width={art.w} height={art.h} />
-              <g transform={turnTransform(base, art.rot)}>
-                <Turn.Provider value={art.rot ?? 0}>
-                  <PartArt def={def} node={n} art={base} st={st} russian={p.russian} />
-                </Turn.Provider>
-              </g>
-            </g>
-          );
-        })}
+          })}
 
         {layout && (
           <>
@@ -571,14 +773,31 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
               const d = roundedPath(pts);
               const color = wireColor(w, p.sys, p.defs);
               const ends = [pts[0], pts[pts.length - 1]];
+              const lit = netFocus?.wires.has(w.id) || focus?.has(w.id);
               return (
                 <g
                   key={w.id}
                   data-wire={w.id}
-                  className={`sys-wire ${lvl ? `lvl-${lvl}` : ""} ${on ? "selected" : ""}`}
+                  onMouseEnter={() => {
+                    setHoverWire(w.id);
+                    setHoverNet({ wire: w.id });
+                  }}
+                  onMouseLeave={() => {
+                    setHoverWire((h) => (h === w.id ? null : h));
+                    setHoverNet((h) => (h?.wire === w.id ? null : h));
+                  }}
+                  className={`sys-wire ${lvl ? `lvl-${lvl}` : ""} ${on ? "selected" : ""} ${lit ? "net-on" : ""}`}
                   onMouseDown={(e) => {
                     e.stopPropagation();
                     p.onSelect({ type: "wire", id: w.id });
+                  }}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    if (!p.editable) return;
+                    const c = toCanvas(e.clientX, e.clientY);
+                    const q: [number, number] = [snap10(c.x), snap10(c.y)];
+                    p.onBendStart();
+                    p.onBend(w.id, insertBend(pts, w.points ?? [], q));
                   }}
                 >
                   <path d={d} className="sys-wire-hit" />
@@ -594,6 +813,42 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
                       fill={color}
                     />
                   ))}
+                  {(on || hoverWire === w.id) &&
+                    (w.points ?? []).map(([x, y], i) => (
+                      <circle
+                        key={`b${i}`}
+                        cx={x}
+                        cy={y}
+                        r={5.5}
+                        className="sys-bend"
+                        stroke={color}
+                        onMouseDown={(e) => {
+                          e.stopPropagation();
+                          if (e.button !== 0) return;
+                          p.onSelect({ type: "wire", id: w.id });
+                          if (!p.editable) return;
+                          drag.current = {
+                            kind: "bend",
+                            wire: w.id,
+                            index: i,
+                            started: false,
+                            sx: e.clientX,
+                            sy: e.clientY,
+                          };
+                        }}
+                        onDoubleClick={(e) => {
+                          e.stopPropagation();
+                          if (!p.editable) return;
+                          p.onBendStart();
+                          p.onBend(
+                            w.id,
+                            (w.points ?? []).filter((_, k) => k !== i),
+                          );
+                        }}
+                      >
+                        <title>{p.labels.bendHint}</title>
+                      </circle>
+                    ))}
                 </g>
               );
             })}
@@ -613,7 +868,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
             const f = footprint({ ...n, x: 0, y: 0 }, def);
             const lv = p.live.get(n.id);
             const level = nodeLevel.get(n.id);
-            const selected = sel?.type === "node" && sel.id === n.id;
+            const selected = isSelected(sel, n.id);
             const tags = caption(n.id);
             const named = (a: ArtPin) => {
               const key = `${n.id}/${a.id ?? ""}`;
@@ -708,6 +963,9 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
                     badPins.has(key) ? "bad" : "",
                     hoverPin === key ? "hover" : "",
                     wiring ? "target" : "",
+                    pp.pin.funcs?.includes("HOLE") ? "pin-hole" : "",
+                    usedPins.has(key) ? "used" : "",
+                    netFocus?.pins.has(key) || focusPins.has(key) ? "net-on" : "",
                   ].join(" ");
                   return (
                     <g
@@ -717,8 +975,14 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
                         startPin(e, { ...pp, x: pp.x + n.x, y: pp.y + n.y }, n.id)
                       }
                       onMouseUp={(e) => endPin(e, n.id, pp.pin.id)}
-                      onMouseEnter={() => setHoverPin(key)}
-                      onMouseLeave={() => setHoverPin(null)}
+                      onMouseEnter={() => {
+                        setHoverPin(key);
+                        setHoverNet({ pin: key });
+                      }}
+                      onMouseLeave={() => {
+                        setHoverPin(null);
+                        setHoverNet((h) => (h?.pin === key ? null : h));
+                      }}
                     >
                       <circle cx={pp.x} cy={pp.y} r={8} className="sys-pin-hit" />
                       <circle cx={pp.x} cy={pp.y} r={4.5} className="sys-pin-dot" />
@@ -735,6 +999,16 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(p, ref) {
             );
           })}
 
+        {frame && (
+          <rect
+            data-export="skip"
+            className="sys-frame"
+            x={frame.x}
+            y={frame.y}
+            width={frame.w}
+            height={frame.h}
+          />
+        )}
         {rubber && (
           <path
             data-export="skip"

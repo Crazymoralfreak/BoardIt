@@ -207,21 +207,30 @@ asks before both.
   servos, pumps, sensors (BME280, DHT22, PIR, HC-SR04, DS18B20, soil moisture), displays, power
   supplies and batteries, an MQTT broker, Home Assistant or Telegram. Draw wires from pin to pin
   and links for Wi-Fi, MQTT, USB, Bluetooth, UART and Ethernet. Two views of the same system:
-  **Layout** with every pin and **Blocks** with nodes and links only.
+  **Layout** with every pin and **Blocks** with nodes and links only. Plug parts into a
+  breadboard; double-click a wire to add a bend you can drag aside; select with a frame, copy
+  and paste with the wires, and hover a pin to light up its whole net.
 - **Check it.** BoardIt flags 5 V on a 3.3 V pin, shorts, two outputs on one wire, a missing
   common ground, I2C address clashes, pin and total current, the power-supply budget and battery
   time, and ESP strapping pins, right on the canvas.
 - **Emulate it.** Press buttons with the mouse, move sensor sliders and watch levels travel
   along wires and messages along links. What each board does is set by rules: "when GPIO17
-  falls, publish `toggle` to `home/relay`". The event log exports to VCD.
+  falls, publish `toggle` to `home/relay`", built as "When → If → Do" cards without code.
+  Sensors can follow a scenario (a day, steps, noise), time can run 1000× faster, and graphs
+  show pin levels and readings. The event log exports to VCD.
 - **Connect real boards.** Bind a node to a connected board or an ESP port: the canvas shows
   live pin levels and temperature, and an I2C scan offers to add the sensors it finds.
 - **Ship it.** BoardIt writes the code for every board from the diagram (Python with gpiozero,
   MicroPython or Arduino, with pins and MQTT topics filled in), and **Deploy all** uploads it to
-  the bound boards after one confirmation.
+  the bound boards after one confirmation. Edit the code in the built-in editor or open it in
+  VS Code (also on the board itself over Remote-SSH). Every deploy is kept and an earlier one
+  can be put back. **Build** mode walks you through the wiring step by step.
+- **Wokwi.** Open a Wokwi project (`diagram.json`) as a system, and save an ESP32 or an Arduino
+  Uno with its parts as a Wokwi project to try the real firmware in its simulator.
 - **Document it.** Parts list with CSV export, SVG and PNG export, a printable passport,
-  version history with a comparison, ready-made templates (weather station, smart relay,
-  plant watering, alarm) and lessons that check what you built.
+  version history with a comparison, 19 ready-made templates in four groups (smart greenhouse,
+  thermostat, RFID lock, gas alarm, traffic light, scales, robot car, power meter and more) and
+  lessons that check what you built.
 
 Systems are plain `*.boardit-system.json` files, so they fit in git, and agents can build and
 check them over MCP (`system_new`, `system_add_node`, `system_connect`, `system_check`,

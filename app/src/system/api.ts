@@ -25,6 +25,8 @@ export interface Wire {
   b: End;
   points?: [number, number][];
   color?: string;
+  /** A leg pushed into a breadboard hole: joined, with no wire drawn. */
+  plug?: boolean;
 }
 export interface Link {
   id: string;
@@ -46,19 +48,35 @@ export type Trigger =
       above?: number | null;
       below?: number | null;
     }
-  | { kind: "message"; payload: string };
+  | { kind: "message"; payload: string }
+  | { kind: "card"; sensor: string; cards?: string[]; other?: boolean };
+export type Cond =
+  | {
+      kind: "sensor";
+      sensor: string;
+      quantity: string;
+      above?: number | null;
+      below?: number | null;
+    }
+  | { kind: "pin"; pin: string; level: boolean }
+  | { kind: "hours"; from: number; to: number };
 export type Action =
   | { kind: "set"; pin: string; level: boolean; afterMs?: number }
   | { kind: "toggle"; pin: string; afterMs?: number }
   | { kind: "publish"; topic: string; payload: string; afterMs?: number }
   | { kind: "send"; to: string; payload: string; afterMs?: number }
   | { kind: "value"; target: string; value: unknown; afterMs?: number }
-  | { kind: "log"; text: string };
+  | { kind: "log"; text: string }
+  | { kind: "pwm"; pin: string; duty: number | string; afterMs?: number }
+  | { kind: "pixels"; target: string; color: string; afterMs?: number }
+  | { kind: "step"; target: string; steps: number; afterMs?: number };
 export interface Rule {
   id: string;
   node: string;
   name: string;
   when: Trigger;
+  /** Only when all of these hold. */
+  if?: Cond[];
   then: Action[];
 }
 export interface System {
@@ -69,6 +87,30 @@ export interface System {
   wires: Wire[];
   links: Link[];
   rules: Rule[];
+  /** Programs the user edited by hand, by controller node id. */
+  code?: Record<string, CodeEdit>;
+  /** Emulation setup: the hour at the start and sensor scenarios. */
+  sim?: SimSetup;
+  /** Wires ticked off in the assembly mode. */
+  built?: string[];
+}
+
+export type Scenario =
+  | { kind: "line"; from: number; to: number; ms: number }
+  | { kind: "day"; from: number; to: number; ms?: number }
+  | { kind: "steps"; from: number; to: number; ms: number }
+  | { kind: "noise"; from: number; to: number; ms: number }
+  | { kind: "points"; points: [number, number][] };
+export interface SimSetup {
+  startHour?: number;
+  /** Node id → quantity → scenario. */
+  scenarios?: Record<string, Record<string, Scenario>>;
+}
+
+export interface CodeEdit {
+  text: string;
+  /** The generated program the edit started from. */
+  base: string;
 }
 
 export type Category =
@@ -120,6 +162,8 @@ export interface PartDef {
   bomNoteRu?: string;
   /** Pin headers in physical order (boards and microcontrollers). */
   headers?: Header[];
+  /** Pins joined inside the part (a breadboard's rows and rails). */
+  bus?: string[][];
   custom: boolean;
 }
 
@@ -160,7 +204,12 @@ export interface Program {
   node: string;
   lang: string;
   file: string;
+  /** What runs: the user's edit, or the generated program. */
   code: string;
+  generated: string;
+  edited: boolean;
+  /** The canvas now makes a different program than the one the edit started from. */
+  stale: boolean;
 }
 export interface BomLine {
   part: string;
@@ -194,6 +243,24 @@ export interface TemplateInfo {
   nameRu: string;
   about: string;
   aboutRu: string;
+  /** "home", "security", "learn" or "monitor". */
+  group: string;
+}
+
+/** One "Deploy all": the programs it sent, and where. */
+export interface Deploy {
+  stamp: number;
+  items: Deployed[];
+}
+
+export interface Deployed {
+  node: string;
+  label: string;
+  target: Binding;
+  file: string;
+  code: string;
+  ok: boolean;
+  error?: string;
 }
 
 export const systemApi = {
@@ -205,9 +272,26 @@ export const systemApi = {
   modified: (file: string) => invoke<number>("system_modified", { file }),
   save: (file: string, system: System) => invoke<number>("system_save", { file, system }),
   remove: (file: string) => invoke<void>("system_delete", { file }),
-  importFile: (path: string) => invoke<string>("system_import", { path }),
+  importFile: (path: string) =>
+    invoke<{
+      file: string;
+      wokwi: { unknown: string[]; skippedWires: number; program: string | null } | null;
+    }>("system_import", { path }),
+  recordDeploy: (file: string, items: Deployed[]) =>
+    invoke<Deploy>("system_deploy_record", { file, items }),
+  deploys: (file: string) => invoke<Deploy[]>("system_deploys", { file }),
+  wokwiExport: (system: System, node: string, dir: string) =>
+    invoke<{ files: string[]; skipped: string[]; skippedWires: number }>("system_wokwi_export", {
+      system,
+      node,
+      dir,
+    }),
   check: (system: System) => invoke<Finding[]>("system_check", { system }),
   code: (system: System) => invoke<Program[]>("system_code", { system }),
+  codeFolder: (file: string, system: System) =>
+    invoke<string>("system_code_folder", { file, system }),
+  openVscode: (path: string, remote: string | null) =>
+    invoke<void>("system_open_vscode", { path, remote }),
   bom: (system: System, russian: boolean) =>
     invoke<{ lines: BomLine[]; csv: string }>("system_bom", { system, russian }),
   versions: (file: string) => invoke<number[]>("system_versions", { file }),

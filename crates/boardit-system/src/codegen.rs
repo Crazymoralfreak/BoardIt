@@ -9,7 +9,7 @@ use std::fmt::Write as _;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::model::{Action, Edge, End, System, Trigger};
+use crate::model::{Action, Cond, Edge, End, System, Trigger};
 use crate::nets::Nets;
 use crate::parts::{PartDef, PinType};
 
@@ -20,7 +20,14 @@ pub struct Program {
     pub lang: String,
     /// Where it goes: "main.py" on an ESP or a Pico, a path in the home folder on a Pi.
     pub file: String,
+    /// What runs: the user's edit if there is one, otherwise the generated program.
     pub code: String,
+    /// The program made from the canvas.
+    pub generated: String,
+    /// `code` is the user's own edit.
+    pub edited: bool,
+    /// The canvas makes a different program than the one the edit started from.
+    pub stale: bool,
 }
 
 struct Plan {
@@ -30,13 +37,46 @@ struct Plan {
     /// Pin id → (number in code, comment).
     inputs: BTreeMap<String, (String, String, bool)>,
     outputs: BTreeMap<String, (String, String)>,
+    /// Pins driven with PWM: pin id → (number, comment).
+    pwms: BTreeMap<String, (String, String)>,
     servos: BTreeMap<String, String>,
-    displays: BTreeMap<String, String>,
-    /// quantity → (sensor part sim/id, pin number, sensor label, i2c address)
-    sensors: BTreeMap<String, (String, String, String, u8)>,
+    displays: BTreeMap<String, Display>,
+    /// LED strips: node → (data pin number, LEDs).
+    pixels: BTreeMap<String, (String, u64)>,
+    /// Stepper boards: node → IN1…IN4 pin numbers.
+    steppers: BTreeMap<String, Vec<String>>,
+    /// The RFID reader the rules listen to.
+    rfid: Option<String>,
+    /// quantity → the sensor that measures it.
+    sensors: BTreeMap<String, Sensor>,
     subscribe: BTreeSet<String>,
     mqtt: bool,
     broker: String,
+}
+
+#[derive(Clone, Debug)]
+struct Display {
+    part: String,
+    label: String,
+    /// SDA and SCL pin numbers on the controller.
+    sda: String,
+    scl: String,
+    addr: u8,
+}
+
+#[derive(Clone, Debug)]
+struct Sensor {
+    part: String,
+    label: String,
+    /// The sensor's pin id → the controller pin number it is wired to.
+    pins: BTreeMap<String, String>,
+    /// The first of them (the data pin).
+    pin: String,
+    addr: u8,
+    /// Read through an ADS1115: (channel, its address).
+    via: Option<(u8, u8)>,
+    /// The quantity's range, for analog readings.
+    range: (f64, f64),
 }
 
 fn number(pin: &str) -> String {
@@ -66,8 +106,12 @@ fn plan(sys: &System, lib: &[PartDef], node: &str) -> Result<Plan, String> {
         lang: ctl.lang.clone(),
         inputs: BTreeMap::new(),
         outputs: BTreeMap::new(),
+        pwms: BTreeMap::new(),
         servos: BTreeMap::new(),
         displays: BTreeMap::new(),
+        pixels: BTreeMap::new(),
+        steppers: BTreeMap::new(),
+        rfid: None,
         sensors: BTreeMap::new(),
         subscribe: BTreeSet::new(),
         mqtt: false,
@@ -77,7 +121,9 @@ fn plan(sys: &System, lib: &[PartDef], node: &str) -> Result<Plan, String> {
     for r in &rules {
         if let Trigger::Pin { pin, .. } = &r.when {
             let peers = peer_parts(pin);
-            let pull_up = peers.iter().any(|(_, d)| d.sim == "button");
+            let pull_up = peers
+                .iter()
+                .any(|(_, d)| d.sim == "button" || d.sim == "switch");
             let what = peers
                 .iter()
                 .map(|(id, _)| label_of(id))
@@ -89,6 +135,24 @@ fn plan(sys: &System, lib: &[PartDef], node: &str) -> Result<Plan, String> {
             p.subscribe.insert(topic.clone());
             p.mqtt = true;
         }
+        if let Trigger::Card { sensor, .. } = &r.when {
+            p.rfid = Some(sensor.clone());
+        }
+        for c in &r.only_if {
+            if let Cond::Pin { pin, .. } = c
+                && !p.inputs.contains_key(pin)
+            {
+                let what = peer_parts(pin)
+                    .iter()
+                    .map(|(id, _)| label_of(id))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let pull_up = peer_parts(pin)
+                    .iter()
+                    .any(|(_, d)| d.sim == "button" || d.sim == "switch");
+                p.inputs.insert(pin.clone(), (number(pin), what, pull_up));
+            }
+        }
         for a in &r.then {
             match a {
                 Action::Set { pin, .. } | Action::Toggle { pin, .. } => {
@@ -98,6 +162,48 @@ fn plan(sys: &System, lib: &[PartDef], node: &str) -> Result<Plan, String> {
                         .collect::<Vec<_>>()
                         .join(", ");
                     p.outputs.insert(pin.clone(), (number(pin), what));
+                }
+                Action::Pwm { pin, .. } => {
+                    let what = peer_parts(pin)
+                        .iter()
+                        .map(|(id, _)| label_of(id))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    p.pwms.insert(pin.clone(), (number(pin), what));
+                }
+                Action::Pixels { target, .. } => {
+                    let din = nets
+                        .peers(&End {
+                            node: target.clone(),
+                            pin: "DIN".into(),
+                        })
+                        .find(|e| e.node == node)
+                        .map(|e| number(&e.pin));
+                    if let Some(din) = din {
+                        let count = sys
+                            .node(target)
+                            .and_then(|n| n.props.get("count"))
+                            .or_else(|| def_of(target).and_then(|d| d.props.get("count")))
+                            .and_then(Value::as_u64)
+                            .unwrap_or(8);
+                        p.pixels.insert(target.clone(), (din, count));
+                    }
+                }
+                Action::Step { target, .. } => {
+                    let ins: Vec<String> = ["IN1", "IN2", "IN3", "IN4"]
+                        .iter()
+                        .filter_map(|i| {
+                            nets.peers(&End {
+                                node: target.clone(),
+                                pin: (*i).into(),
+                            })
+                            .find(|e| e.node == node)
+                            .map(|e| number(&e.pin))
+                        })
+                        .collect();
+                    if ins.len() == 4 {
+                        p.steppers.insert(target.clone(), ins);
+                    }
                 }
                 Action::Publish { .. } => p.mqtt = true,
                 Action::Value { target, .. } => {
@@ -114,7 +220,32 @@ fn plan(sys: &System, lib: &[PartDef], node: &str) -> Result<Plan, String> {
                                 p.servos.insert(target.clone(), s);
                             }
                         } else {
-                            p.displays.insert(target.clone(), label_of(target));
+                            let bus = |pin: &str| {
+                                nets.peers(&End {
+                                    node: target.clone(),
+                                    pin: pin.into(),
+                                })
+                                .find(|e| e.node == node)
+                                .map(|e| number(&e.pin))
+                                .unwrap_or_default()
+                            };
+                            let addr = sys
+                                .node(target)
+                                .and_then(|x| x.props.get("address"))
+                                .and_then(Value::as_u64)
+                                .map(|a| a as u8)
+                                .or(d.i2c.first().copied())
+                                .unwrap_or(0);
+                            p.displays.insert(
+                                target.clone(),
+                                Display {
+                                    part: d.id.clone(),
+                                    label: label_of(target),
+                                    sda: bus("SDA"),
+                                    scl: bus("SCL"),
+                                    addr,
+                                },
+                            );
                         }
                     }
                 }
@@ -122,27 +253,74 @@ fn plan(sys: &System, lib: &[PartDef], node: &str) -> Result<Plan, String> {
             }
         }
     }
+    // The controller pin a part's pin reaches: straight, or through a voltage divider.
+    let ctl_pin = |n: &str, pin: &str| -> Option<String> {
+        let e = End {
+            node: n.into(),
+            pin: pin.into(),
+        };
+        if let Some(x) = nets.peers(&e).find(|x| x.node == node) {
+            return Some(number(&x.pin));
+        }
+        nets.peers(&e)
+            .filter(|x| x.pin == "IN" && def_of(&x.node).is_some_and(|d| d.sim == "divider"))
+            .find_map(|x| {
+                nets.peers(&End {
+                    node: x.node.clone(),
+                    pin: "OUT".into(),
+                })
+                .find(|y| y.node == node)
+                .map(|y| number(&y.pin))
+            })
+    };
     // Sensors wired to this controller.
     for other in &sys.nodes {
         let Some(d) = crate::parts::find(lib, &other.part) else {
             continue;
         };
-        if d.quantities.is_empty() || d.sim == "pir" || d.sim == "threshold" {
+        if d.quantities.is_empty() || d.sim == "pir" || d.sim == "stepper" {
             continue;
         }
-        let data_pin = d
+        let analog = |q: &&crate::parts::PinDef| q.funcs.iter().any(|f| f == "AOUT");
+        let pins: BTreeMap<String, String> = d
             .pins
             .iter()
             .filter(|q| q.kind == PinType::Io)
-            .find_map(|q| {
+            .filter(|q| d.sim != "threshold" || analog(q))
+            .filter_map(|q| ctl_pin(&other.id, &q.id).map(|n| (q.id.clone(), n)))
+            .collect();
+        // An analog output read through an ADS1115 on the controller's I2C bus.
+        let via = if pins.is_empty() {
+            d.pins.iter().filter(analog).find_map(|q| {
                 nets.peers(&End {
                     node: other.id.clone(),
                     pin: q.id.clone(),
                 })
-                .find(|e| e.node == node)
-                .cloned()
-            });
-        let Some(dp) = data_pin else { continue };
+                .find_map(|x| {
+                    let adc = def_of(&x.node).filter(|a| a.sim == "adc")?;
+                    let ch: u8 = x.pin.strip_prefix('A')?.parse().ok()?;
+                    let on_bus = ["SDA", "SCL"].iter().all(|b| {
+                        nets.peers(&End {
+                            node: x.node.clone(),
+                            pin: (*b).into(),
+                        })
+                        .any(|y| y.node == node)
+                    });
+                    let addr = sys
+                        .node(&x.node)
+                        .and_then(|n| n.props.get("address"))
+                        .and_then(Value::as_u64)
+                        .map(|a| a as u8)
+                        .or(adc.i2c.first().copied())?;
+                    on_bus.then_some((ch, addr))
+                })
+            })
+        } else {
+            None
+        };
+        if pins.is_empty() && via.is_none() {
+            continue;
+        }
         let addr = other
             .props
             .get("address")
@@ -151,12 +329,15 @@ fn plan(sys: &System, lib: &[PartDef], node: &str) -> Result<Plan, String> {
             .or(d.i2c.first().copied())
             .unwrap_or(0);
         for q in &d.quantities {
-            p.sensors.entry(q.id.clone()).or_insert((
-                d.id.clone(),
-                number(&dp.pin),
-                other.label.clone(),
+            p.sensors.entry(q.id.clone()).or_insert(Sensor {
+                part: d.id.clone(),
+                label: other.label.clone(),
+                pin: pins.values().next().cloned().unwrap_or_default(),
+                pins: pins.clone(),
                 addr,
-            ));
+                via,
+                range: (q.min, q.max),
+            });
         }
     }
     if let Some(b) = sys.links.iter().find_map(|l| {
@@ -225,12 +406,20 @@ fn value_text(v: &Value) -> String {
     }
 }
 
-/// One program per controller that has rules or wired parts.
+/// One program per controller that has rules or wired parts, with the user's edits.
 pub fn generate_all(sys: &System, lib: &[PartDef]) -> Vec<Program> {
     sys.nodes
         .iter()
         .filter(|n| crate::parts::find(lib, &n.part).is_some_and(PartDef::is_controller))
         .filter_map(|n| generate(sys, lib, &n.id).ok())
+        .map(|mut p| {
+            if let Some(e) = sys.code.get(&p.node) {
+                p.edited = true;
+                p.stale = !e.base.is_empty() && e.base != p.generated;
+                p.code = e.text.clone();
+            }
+            p
+        })
         .collect()
 }
 
@@ -258,7 +447,10 @@ pub fn generate(sys: &System, lib: &[PartDef], node: &str) -> Result<Program, St
         node: node.to_owned(),
         lang: p.lang.clone(),
         file,
+        generated: code.clone(),
         code,
+        edited: false,
+        stale: false,
     })
 }
 
@@ -270,16 +462,46 @@ fn python(p: &Plan, rules: &[crate::model::Rule], micro: bool) -> String {
         "# Generated by BoardIt from the System canvas: pins and topics come from the wiring."
     );
     let _ = writeln!(o, "import time");
+    let analog = p
+        .sensors
+        .values()
+        .any(|x| x.via.is_none() && is_analog(&x.part));
+    let i2c_bus = p
+        .sensors
+        .values()
+        .any(|x| x.via.is_some() || x.part == "ina219")
+        || p.displays.values().any(|d| d.addr != 0);
     if micro {
-        let _ = writeln!(o, "from machine import Pin, PWM");
+        let mut m = vec!["Pin", "PWM"];
+        if analog {
+            m.push("ADC");
+        }
+        if i2c_bus {
+            m.push("I2C");
+        }
+        let _ = writeln!(o, "from machine import {}", m.join(", "));
+        if !p.pixels.is_empty() {
+            let _ = writeln!(o, "import neopixel");
+        }
         if p.mqtt {
             let _ = writeln!(o, "import network\nfrom umqtt.simple import MQTTClient");
         }
     } else {
         let _ = writeln!(
             o,
-            "from gpiozero import DigitalInputDevice, DigitalOutputDevice, AngularServo"
+            "from gpiozero import DigitalInputDevice, DigitalOutputDevice, AngularServo{}",
+            if p.pwms.is_empty() {
+                ""
+            } else {
+                ", PWMOutputDevice"
+            }
         );
+        if p.rfid.is_some() {
+            let _ = writeln!(
+                o,
+                "from mfrc522 import SimpleMFRC522  # pip install mfrc522; enable SPI in raspi-config"
+            );
+        }
         if p.mqtt {
             let _ = writeln!(o, "import paho.mqtt.client as mqtt");
         }
@@ -331,6 +553,42 @@ fn python(p: &Plan, rules: &[crate::model::Rule], micro: bool) -> String {
             );
         }
     }
+    for (pin, (num, what)) in &p.pwms {
+        let var = format!("pwm_{}", pin.to_lowercase());
+        if micro {
+            let _ = writeln!(o, "{var} = PWM(Pin({num}), freq=1000)  # {what}");
+        } else {
+            let _ = writeln!(
+                o,
+                "{var} = PWMOutputDevice({num}, frequency=1000)  # {what}"
+            );
+        }
+    }
+    for (node, ins) in &p.steppers {
+        if micro {
+            let _ = writeln!(
+                o,
+                "stepper_{node} = [Pin(n, Pin.OUT, value=0) for n in ({})]",
+                ins.join(", ")
+            );
+        } else {
+            let _ = writeln!(
+                o,
+                "stepper_{node} = [DigitalOutputDevice(n) for n in ({})]",
+                ins.join(", ")
+            );
+        }
+    }
+    for (node, (din, count)) in &p.pixels {
+        if micro {
+            let _ = writeln!(o, "strip_{node} = neopixel.NeoPixel(Pin({din}), {count})");
+        }
+    }
+    if let Some(r) = &p.rfid
+        && !micro
+    {
+        let _ = writeln!(o, "reader = SimpleMFRC522()  # {r}");
+    }
     let _ = writeln!(o);
     let _ = writeln!(o, "def level(p):");
     if micro {
@@ -344,12 +602,58 @@ fn python(p: &Plan, rules: &[crate::model::Rule], micro: bool) -> String {
     } else {
         let _ = writeln!(o, "    p.on() if v else p.off()");
     }
-    for (node, label) in &p.displays {
+    if !p.pwms.is_empty() {
+        let _ = writeln!(o, "\ndef duty(p, d):\n    d = max(0, min(100, float(d)))");
+        if micro {
+            let _ = writeln!(o, "    p.duty_u16(int(d * 655.35))");
+        } else {
+            let _ = writeln!(o, "    p.value = d / 100");
+        }
+    }
+    for (node, d) in &p.displays {
+        display_py(&mut o, node, d, micro);
+    }
+    for node in p.pixels.keys() {
+        let _ = writeln!(o, "\ndef color_{node}(c):");
+        if micro {
+            let _ = writeln!(
+                o,
+                "    c = int(c.lstrip(\"#\"), 16)\n    strip_{node}.fill(((c >> 16) & 255, (c >> 8) & 255, c & 255))\n    strip_{node}.write()"
+            );
+        } else {
+            let _ = writeln!(
+                o,
+                "    # TODO: drive the WS2812 strip with the library for your Pi model.\n    print(\"strip\", c)"
+            );
+        }
+    }
+    for node in p.steppers.keys() {
+        let sleep = if micro {
+            "time.sleep_ms(2)"
+        } else {
+            "time.sleep(0.002)"
+        };
+        let on = if micro { "c.value(b)" } else { "c.value = b" };
         let _ = writeln!(
             o,
-            "\ndef show_{node}(text):\n    # TODO: draw on {label} with its driver (ssd1306 / luma.oled).\n    print({}, text)",
-            py_str(label)
+            "\n_SEQ = ((1, 1, 0, 0), (0, 1, 1, 0), (0, 0, 1, 1), (1, 0, 0, 1))\n_phase = {{}}\n\ndef step_{node}(n):\n    # 2048 full steps a turn; negative turns back\n    ph = _phase.get({k}, 0)\n    for _ in range(abs(n)):\n        ph = (ph + (1 if n > 0 else -1)) % 4\n        for c, b in zip(stepper_{node}, _SEQ[ph]):\n            {on}\n        {sleep}\n    _phase[{k}] = ph\n    for c in stepper_{node}:\n        {off}",
+            k = py_str(node),
+            off = if micro { "c.value(0)" } else { "c.off()" }
         );
+    }
+    if p.rfid.is_some() {
+        let _ = writeln!(o, "\ndef read_card():");
+        if micro {
+            let _ = writeln!(
+                o,
+                "    # TODO: an MFRC522 driver for MicroPython; return the card's UID as text.\n    return None"
+            );
+        } else {
+            let _ = writeln!(
+                o,
+                "    uid = reader.read_id_no_block()\n    return None if uid is None else str(uid)"
+            );
+        }
     }
     for node in p.servos.keys() {
         if micro {
@@ -390,6 +694,40 @@ fn python(p: &Plan, rules: &[crate::model::Rule], micro: bool) -> String {
             if r.name.is_empty() { &r.id } else { &r.name }
         );
         let mut body = Vec::new();
+        for c in &r.only_if {
+            match c {
+                Cond::Sensor {
+                    quantity,
+                    above,
+                    below,
+                    ..
+                } if p.sensors.contains_key(quantity) => {
+                    body.push(format!("x = read_{quantity}()"));
+                    let mut ok = vec!["x is not None".to_owned()];
+                    if let Some(a) = above {
+                        ok.push(format!("x > {a}"));
+                    }
+                    if let Some(b) = below {
+                        ok.push(format!("x < {b}"));
+                    }
+                    body.push(format!("if not ({}):\n        return", ok.join(" and ")));
+                }
+                Cond::Sensor { quantity, .. } => body.push(format!(
+                    "# only if {quantity}: its sensor is not wired to this board"
+                )),
+                Cond::Pin { pin, level } => body.push(format!(
+                    "if level(pin_{}) != {}:\n        return",
+                    pin.to_lowercase(),
+                    u8::from(*level)
+                )),
+                Cond::Hours { from, to } => {
+                    let join = if from <= to { "and" } else { "or" };
+                    body.push(format!(
+                        "h = time.localtime()[3]\n    if not (h >= {from} {join} h < {to}):\n        return"
+                    ));
+                }
+            }
+        }
         for a in &r.then {
             let line = match a {
                 Action::Set { pin, level, .. } => {
@@ -414,6 +752,30 @@ fn python(p: &Plan, rules: &[crate::model::Rule], micro: bool) -> String {
                     }
                 }
                 Action::Log { text } => format!("print({})", py_str(text)),
+                Action::Pwm { pin, duty, .. } => {
+                    format!("duty(pwm_{}, {})", pin.to_lowercase(), py_number(duty, p))
+                }
+                Action::Pixels { target, color, .. } => {
+                    if p.pixels.contains_key(target) {
+                        format!("color_{target}({})", py_str(color))
+                    } else {
+                        format!(
+                            "print({}, {})  # its DIN is not wired to this board",
+                            py_str(target),
+                            py_str(color)
+                        )
+                    }
+                }
+                Action::Step { target, steps, .. } => {
+                    if p.steppers.contains_key(target) {
+                        format!("step_{target}({steps})")
+                    } else {
+                        format!(
+                            "print({}, {steps})  # IN1…IN4 are not wired to this board",
+                            py_str(target)
+                        )
+                    }
+                }
             };
             if a.after_ms() > 0 {
                 body.push(format!("later({}, lambda: {line})", a.after_ms()));
@@ -500,6 +862,12 @@ fn python(p: &Plan, rules: &[crate::model::Rule], micro: bool) -> String {
     }
     let _ = writeln!(o, "    while True:");
     let _ = writeln!(o, "        now = {now}");
+    if p.rfid.is_some() {
+        let _ = writeln!(
+            o,
+            "        uid = read_card()\n        fresh = uid is not None and (uid != last.get(\"card\") or now - last.get(\"card_t\", 0) > 2000)\n        if fresh:\n            last[\"card\"], last[\"card_t\"] = uid, now"
+        );
+    }
     for r in rules {
         match &r.when {
             Trigger::Pin { pin, edge } => {
@@ -513,6 +881,25 @@ fn python(p: &Plan, rules: &[crate::model::Rule], micro: bool) -> String {
                     o,
                     "        v = level({v})\n        if v != last[{k}]:\n            last[{k}] = v\n            if {cond}:\n                {f}()",
                     k = py_str(pin),
+                    f = fn_name(&r.id)
+                );
+            }
+            Trigger::Card { cards, other, .. } if p.rfid.is_some() => {
+                let list = cards
+                    .iter()
+                    .map(|c| py_str(c))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let cond = if *other {
+                    format!("uid not in [{list}]")
+                } else if cards.is_empty() {
+                    "True".to_owned()
+                } else {
+                    format!("uid in [{list}]")
+                };
+                let _ = writeln!(
+                    o,
+                    "        if fresh and {cond}:\n            {f}()",
                     f = fn_name(&r.id)
                 );
             }
@@ -578,32 +965,184 @@ fn python(p: &Plan, rules: &[crate::model::Rule], micro: bool) -> String {
     o
 }
 
+/// Parts read as an analog voltage (ADC).
+fn is_analog(part: &str) -> bool {
+    matches!(part, "potentiometer" | "ldr" | "mq2" | "mq135")
+}
+
+/// A PWM duty or a number in a rule: a number, or a reading such as "{position}".
+fn py_number(v: &Value, p: &Plan) -> String {
+    match v {
+        Value::String(t) => {
+            let key = t.trim().trim_start_matches('{').trim_end_matches('}');
+            if t.trim().starts_with('{') && p.sensors.contains_key(key) {
+                format!("read_{key}() or 0")
+            } else {
+                format!("float({})", py_fill(t, p))
+            }
+        }
+        v => v.to_string(),
+    }
+}
+
+fn display_py(o: &mut String, node: &str, d: &Display, micro: bool) {
+    let _ = writeln!(o, "\n_screens = {{}}\n\ndef show_{node}(text):");
+    let _ = writeln!(o, "    # {}", d.label);
+    let body = match (d.part.as_str(), micro) {
+        ("oled", false) => format!(
+            "    from luma.core.interface.serial import i2c  # pip install luma.oled\n    from luma.core.render import canvas\n    from luma.oled.device import ssd1306\n    if {k} not in _screens:\n        _screens[{k}] = ssd1306(i2c(port=1, address=0x{a:02x}))\n    with canvas(_screens[{k}]) as draw:\n        for i, line in enumerate(str(text).split(\"\\n\")[:5]):\n            draw.text((0, i * 12), line, fill=\"white\")",
+            k = py_str(node),
+            a = d.addr
+        ),
+        ("oled", true) => format!(
+            "    from ssd1306 import SSD1306_I2C  # once: import mip; mip.install(\"ssd1306\")\n    if {k} not in _screens:\n        _screens[{k}] = SSD1306_I2C(128, 64, I2C(0, scl=Pin({scl}), sda=Pin({sda})), addr=0x{a:02x})\n    s = _screens[{k}]\n    s.fill(0)\n    for i, line in enumerate(str(text).split(\"\\n\")[:6]):\n        s.text(line, 0, i * 10)\n    s.show()",
+            k = py_str(node),
+            a = d.addr,
+            scl = d.scl,
+            sda = d.sda
+        ),
+        _ => format!(
+            "    # TODO: draw on {} with its driver (address 0x{:02x}).\n    print({}, text)",
+            d.label,
+            d.addr,
+            py_str(&d.label)
+        ),
+    };
+    let _ = writeln!(o, "{body}");
+}
+
 fn sensors_py(o: &mut String, p: &Plan, micro: bool) {
-    let mut done = BTreeSet::new();
-    for (q, (part, pin, label, addr)) in &p.sensors {
+    let i2c = |x: &Sensor| -> String {
+        if micro {
+            format!(
+                "I2C(0, scl=Pin({}), sda=Pin({}))",
+                x.pins.get("SCL").cloned().unwrap_or_default(),
+                x.pins.get("SDA").cloned().unwrap_or_default()
+            )
+        } else {
+            String::new()
+        }
+    };
+    if p.sensors.values().any(|x| x.via.is_some()) {
+        // ADS1115 single shot, ±4.096 V, 128 samples a second.
+        let _ = writeln!(o, "\ndef ads_read(addr, ch):");
+        if micro {
+            let bus = p
+                .sensors
+                .values()
+                .find(|x| x.via.is_some())
+                .map(&i2c)
+                .unwrap_or_default();
+            let _ = writeln!(
+                o,
+                "    bus = {bus}\n    cfg = 0x8000 | ((4 + ch) << 12) | 0x0200 | 0x0100 | 0x0080 | 0x0003\n    bus.writeto_mem(addr, 1, bytes([cfg >> 8, cfg & 255]))\n    time.sleep_ms(9)\n    b = bus.readfrom_mem(addr, 0, 2)\n    raw = (b[0] << 8) | b[1]"
+            );
+        } else {
+            let _ = writeln!(
+                o,
+                "    import smbus2  # pip install smbus2\n    bus = smbus2.SMBus(1)\n    cfg = 0x8000 | ((4 + ch) << 12) | 0x0200 | 0x0100 | 0x0080 | 0x0003\n    bus.write_i2c_block_data(addr, 1, [cfg >> 8, cfg & 255])\n    time.sleep(0.009)\n    b = bus.read_i2c_block_data(addr, 0, 2)\n    raw = (b[0] << 8) | b[1]"
+            );
+        }
+        let _ = writeln!(
+            o,
+            "    if raw & 0x8000:\n        raw -= 0x10000\n    return raw * 4.096 / 32768  # volts"
+        );
+    }
+    for (q, x) in &p.sensors {
         let _ = writeln!(o, "\ndef read_{q}():");
-        let _ = writeln!(o, "    # {label}");
-        let body = match (part.as_str(), micro) {
-            ("bme280", false) => format!(
-                "    import smbus2, bme280  # pip install RPi.bme280\n    bus = smbus2.SMBus(1)\n    cal = bme280.load_calibration_params(bus, 0x{addr:02x})\n    d = bme280.sample(bus, 0x{addr:02x}, cal)\n    return round(d.{}, 1)",
-                match q.as_str() {
-                    "humidity" => "humidity",
-                    "pressure" => "pressure",
-                    _ => "temperature",
+        let _ = writeln!(o, "    # {}", x.label);
+        let (lo, hi) = x.range;
+        let pin = |id: &str| x.pins.get(id).cloned().unwrap_or_else(|| x.pin.clone());
+        let body = if let Some((ch, addr)) = x.via {
+            format!(
+                "    v = ads_read(0x{addr:02x}, {ch})\n    # rough: 0…3.3 V maps to {lo}…{hi}; calibrate for your module\n    return round({lo} + ({hi} - {lo}) * max(0, min(1, v / 3.3)), 1)"
+            )
+        } else {
+            match (x.part.as_str(), micro) {
+                ("bme280", false) => format!(
+                    "    import smbus2, bme280  # pip install RPi.bme280\n    bus = smbus2.SMBus(1)\n    cal = bme280.load_calibration_params(bus, 0x{a:02x})\n    d = bme280.sample(bus, 0x{a:02x}, cal)\n    return round(d.{}, 1)",
+                    match q.as_str() {
+                        "humidity" => "humidity",
+                        "pressure" => "pressure",
+                        _ => "temperature",
+                    },
+                    a = x.addr
+                ),
+                ("ds18b20", false) => "    import glob\n    for f in glob.glob('/sys/bus/w1/devices/28-*/w1_slave'):\n        t = open(f).read().split('t=')[-1]\n        return round(int(t) / 1000, 1)\n    return None".into(),
+                ("dht22", true) => format!(
+                    "    import dht\n    d = dht.DHT22(Pin({}))\n    d.measure()\n    return d.{}()",
+                    x.pin,
+                    if q == "humidity" { "humidity" } else { "temperature" }
+                ),
+                ("ds18b20", true) => format!(
+                    "    import onewire, ds18x20\n    ds = ds18x20.DS18X20(onewire.OneWire(Pin({})))\n    roms = ds.scan()\n    if not roms:\n        return None\n    ds.convert_temp()\n    time.sleep_ms(750)\n    return ds.read_temp(roms[0])",
+                    x.pin
+                ),
+                (a, true) if is_analog(a) => format!(
+                    "    adc = ADC(Pin({}))\n    if hasattr(adc, \"atten\"):\n        adc.atten(ADC.ATTN_11DB)  # ESP32: the whole 0…3.3 V range\n    # rough: maps the reading to {lo}…{hi}; calibrate for your module\n    return round({lo} + ({hi} - {lo}) * adc.read_u16() / 65535, 1)",
+                    x.pin
+                ),
+                ("hcsr04" | "rcwl1601", true) => format!(
+                    "    import machine\n    trig, echo = Pin({}, Pin.OUT), Pin({}, Pin.IN)\n    trig.value(0)\n    time.sleep_us(2)\n    trig.value(1)\n    time.sleep_us(10)\n    trig.value(0)\n    t = machine.time_pulse_us(echo, 1, 30000)\n    return None if t < 0 else round(t / 58, 1)  # cm",
+                    pin("TRIG"),
+                    pin("ECHO")
+                ),
+                ("hcsr04" | "rcwl1601", false) => format!(
+                    "    from gpiozero import DistanceSensor\n    global _distance\n    try:\n        _distance\n    except NameError:\n        _distance = DistanceSensor(echo={}, trigger={}, max_distance=4)\n    return round(_distance.distance * 100, 1)  # cm",
+                    pin("ECHO"),
+                    pin("TRIG")
+                ),
+                ("hx711", _) => {
+                    let (setup, sleep_tick) = if micro {
+                        (
+                            format!("dt, sck = Pin({}, Pin.IN), Pin({}, Pin.OUT, value=0)", pin("DT"), pin("SCK")),
+                            "time.sleep_ms(10)",
+                        )
+                    } else {
+                        (
+                            format!("from gpiozero import DigitalInputDevice, DigitalOutputDevice\n    dt, sck = DigitalInputDevice({}), DigitalOutputDevice({})", pin("DT"), pin("SCK")),
+                            "time.sleep(0.01)",
+                        )
+                    };
+                    let (hi_, lo_, rd) = if micro {
+                        ("sck.value(1)", "sck.value(0)", "dt.value()")
+                    } else {
+                        ("sck.on()", "sck.off()", "dt.value")
+                    };
+                    format!(
+                        "    OFFSET = 0       # TODO: the reading with nothing on the scale\n    SCALE = 420.0    # TODO: (reading with a known weight - OFFSET) / grams\n    {setup}\n    for _ in range(50):\n        if not {rd}:\n            break\n        {sleep_tick}\n    else:\n        return None\n    v = 0\n    for _ in range(24):\n        {hi_}\n        {lo_}\n        v = (v << 1) | {rd}\n    {hi_}\n    {lo_}  # 25th pulse: channel A, gain 128\n    if v & 0x800000:\n        v -= 0x1000000\n    return round((v - OFFSET) / SCALE, 1)  # grams"
+                    )
                 }
-            ),
-            ("ds18b20", false) => "    import glob\n    for f in glob.glob('/sys/bus/w1/devices/28-*/w1_slave'):\n        t = open(f).read().split('t=')[-1]\n        return round(int(t) / 1000, 1)\n    return None".into(),
-            ("dht22", true) => format!(
-                "    import dht\n    d = dht.DHT22(Pin({pin}))\n    d.measure()\n    return d.{}()",
-                if q == "humidity" { "humidity" } else { "temperature" }
-            ),
-            ("ds18b20", true) => format!(
-                "    import onewire, ds18x20\n    ds = ds18x20.DS18X20(onewire.OneWire(Pin({pin})))\n    roms = ds.scan()\n    if not roms:\n        return None\n    ds.convert_temp()\n    time.sleep_ms(750)\n    return ds.read_temp(roms[0])"
-            ),
-            _ => format!("    # TODO: read {q} from {label} with its driver.\n    return None"),
+                ("ina219", _) => {
+                    let (open, read) = if micro {
+                        (
+                            format!("    bus = {}", i2c(x)),
+                            format!("b = bus.readfrom_mem(0x{:02x}, reg, 2)\n        return (b[0] << 8) | b[1]", x.addr),
+                        )
+                    } else {
+                        (
+                            "    import smbus2  # pip install smbus2\n    bus = smbus2.SMBus(1)".to_owned(),
+                            format!("b = bus.read_i2c_block_data(0x{:02x}, reg, 2)\n        return (b[0] << 8) | b[1]", x.addr),
+                        )
+                    };
+                    let tail = if q == "voltage" {
+                        "    return round((reg16(0x02) >> 3) * 0.004, 2)  # bus volts, 4 mV a step".to_owned()
+                    } else {
+                        "    v = reg16(0x01)  # shunt, 10 µV a step\n    if v & 0x8000:\n        v -= 0x10000\n    return round(v * 0.01e-3 / 0.1 * 1000, 1)  # mA through the 0.1 Ω shunt".to_owned()
+                    };
+                    format!("{open}\n    def reg16(reg):\n        {read}\n{tail}")
+                }
+                (a, false) if is_analog(a) => {
+                    "    # A Raspberry Pi has no analog inputs: wire this through an ADS1115.\n    return None"
+                        .to_owned()
+                }
+                _ => format!(
+                    "    # TODO: read {q} from {} with its driver.\n    return None",
+                    x.label
+                ),
+            }
         };
         let _ = writeln!(o, "{body}");
-        done.insert(q.clone());
     }
 }
 
@@ -630,6 +1169,11 @@ fn arduino(p: &Plan, rules: &[crate::model::Rule]) -> String {
     for (pin, (_, what)) in &p.outputs {
         if !p.inputs.contains_key(pin) {
             let _ = writeln!(o, "const int PIN_{pin} = {pin};  // {what}");
+        }
+    }
+    for (pin, (_, what)) in &p.pwms {
+        if !p.inputs.contains_key(pin) && !p.outputs.contains_key(pin) {
+            let _ = writeln!(o, "const int PIN_{pin} = {pin};  // {what} (PWM)");
         }
     }
     for node in p.servos.keys() {
@@ -666,6 +1210,15 @@ fn arduino(p: &Plan, rules: &[crate::model::Rule]) -> String {
                     }
                 }
                 Action::Log { text } => format!("Serial.println(\"{}\");", text.replace('"', "'")),
+                Action::Pwm { pin, duty, .. } => {
+                    format!("analogWrite(PIN_{pin}, {} * 255 / 100);", value_text(duty))
+                }
+                Action::Pixels { target, color, .. } => {
+                    format!("// TODO: {target} colour {color} (Adafruit_NeoPixel)")
+                }
+                Action::Step { target, steps, .. } => {
+                    format!("// TODO: {target} {steps} steps (Stepper library)")
+                }
             };
             if a.after_ms() > 0 {
                 let f = format!("{}_later{i}", fn_name(&r.id));
@@ -696,6 +1249,11 @@ fn arduino(p: &Plan, rules: &[crate::model::Rule]) -> String {
     }
     for pin in p.outputs.keys() {
         if !p.inputs.contains_key(pin) {
+            let _ = writeln!(o, "  pinMode(PIN_{pin}, OUTPUT);");
+        }
+    }
+    for pin in p.pwms.keys() {
+        if !p.inputs.contains_key(pin) && !p.outputs.contains_key(pin) {
             let _ = writeln!(o, "  pinMode(PIN_{pin}, OUTPUT);");
         }
     }
@@ -840,5 +1398,30 @@ mod tests {
         let code = generate(&s, &builtin(), "n1").unwrap().code;
         assert!(code.contains("pinMode(PIN_D2, INPUT);"), "{code}");
         assert!(code.contains("later(10000,"));
+    }
+
+    #[test]
+    fn a_hand_edit_wins_and_says_when_the_canvas_moved_on() {
+        let mut s = crate::templates::get("smart-relay").unwrap();
+        let first = generate_all(&s, &builtin());
+        let node = first[0].node.clone();
+        s.code.insert(
+            node.clone(),
+            crate::model::CodeEdit {
+                text: "print('mine')\n".into(),
+                base: first[0].generated.clone(),
+            },
+        );
+        let p = generate_all(&s, &builtin()).remove(0);
+        assert!(p.edited && !p.stale);
+        assert_eq!(p.code, "print('mine')\n");
+        assert_eq!(p.generated, first[0].generated);
+        // A rule changes: the generated program is no longer the one the edit started from.
+        s.rules.clear();
+        let p = generate_all(&s, &builtin()).remove(0);
+        assert!(p.edited && p.stale, "{}", p.generated);
+        // The file keeps the edit.
+        let back = System::from_json(&s.to_json()).unwrap();
+        assert_eq!(back.code[&node].text, "print('mine')\n");
     }
 }

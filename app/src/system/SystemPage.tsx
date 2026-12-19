@@ -11,6 +11,8 @@ import {
   systemApi,
   type BomLine,
   type End,
+  type Deploy,
+  type Deployed,
   type Finding,
   type Frame,
   type LinkKind,
@@ -20,16 +22,42 @@ import {
   type SystemEntry,
   type TemplateInfo,
 } from "./api";
-import { Canvas, type CanvasHandle, type Live, type Selection } from "./Canvas";
+import { Canvas, selectedNodes, type CanvasHandle, type Live, type Selection } from "./Canvas";
+import {
+  assemblySteps,
+  copyNodes,
+  freeSpot,
+  mountOf,
+  parseClip,
+  pasteClip,
+  removeNodes,
+  replug,
+  snapToHoles,
+  type Clip,
+} from "./edit";
 import { Inspector, describeRule, type I2cHit } from "./Inspector";
-import { BomTable, Panels, type PanelTab } from "./Panels";
+import { BomTable, Panels, type PanelSize, type PanelTab } from "./Panels";
 import { arrange } from "./arrange";
 import { bounds, nextId, removeNode, turnNode, type ViewMode } from "./geometry";
 import { standaloneSvg, svgToPng } from "./exportSvg";
+import { OverflowRow } from "../ui/OverflowRow";
+import { addSample, type Sample } from "./Graphs";
 
 const UNDO_MAX = 100;
 const NO_LIVE = new Map<string, Live>();
 const SIM_TICK = 100;
+/** Emulation speeds: a day of a greenhouse passes in under two minutes at 1000×. */
+const SPEEDS = [1, 2, 5, 10, 100, 1000];
+
+/** Emulated time as 12.3 s, 4:05 or 2:03:04. */
+export function simClock(ms: number): string {
+  const s = ms / 1000;
+  if (s < 60) return `${s.toFixed(1)} s`;
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = String(Math.floor(s % 60)).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+}
 
 /** The System canvas: a whole product from boards, ESPs, parts and links. */
 export function SystemPage({
@@ -62,13 +90,25 @@ export function SystemPage({
   const [tool, setTool] = useState<"select" | "link">("select");
   const [linkKind, setLinkKind] = useState<LinkKind>("wifi");
   const [selection, setSelection] = useState<Selection>(null);
+  const [buildStep, setBuildStep] = useState(0);
   const [findings, setFindings] = useState<Finding[]>([]);
   const [tab, setTab] = useState<PanelTab>("checks");
+  const [panelSize, setPanelSize] = useState<PanelSize>(() => {
+    const v = localStorage.getItem("boardit.system.panelSize");
+    return v === "min" || v === "max" ? v : "normal";
+  });
+  const [panelH, setPanelH] = useState(
+    () => Number(localStorage.getItem("boardit.system.panelHeight")) || 240,
+  );
+  useEffect(() => localStorage.setItem("boardit.system.panelSize", panelSize), [panelSize]);
+  useEffect(() => localStorage.setItem("boardit.system.panelHeight", String(panelH)), [panelH]);
   const [search, setSearch] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
   const [profiles, setProfiles] = useState<{ id: string; name: string }[]>([]);
+  // How VS Code's Remote-SSH reaches each saved board: its SSH alias, or user@host.
+  const [sshHosts, setSshHosts] = useState<Map<string, { host: string; home: string }>>(new Map());
   const [espPorts, setEspPorts] = useState<string[]>([]);
   const [live, setLive] = useState<Map<string, Live>>(new Map());
   const [scan, setScan] = useState<{ node: string; hits: I2cHit[] } | null>(null);
@@ -78,6 +118,7 @@ export function SystemPage({
   // Emulation
   const [simId, setSimId] = useState<number | null>(null);
   const [frame, setFrame] = useState<Frame | null>(null);
+  const [history, setHistory] = useState<Sample[]>([]);
   const [events, setEvents] = useState<SimEvent[]>([]);
   const [paused, setPaused] = useState(false);
   const [speed, setSpeed] = useState(1);
@@ -92,6 +133,13 @@ export function SystemPage({
   }, [sys]);
 
   const defs = useMemo(() => new Map(parts.map((p) => [p.id, p])), [parts]);
+  // In the assembly tab, the canvas lights the wires of the current step.
+  const buildFocus = useMemo(() => {
+    if (tab !== "build" || panelSize === "min" || !sys) return undefined;
+    const steps = assemblySteps(sys, defs);
+    const st = steps[Math.min(buildStep, steps.length - 1)];
+    return st ? new Set(st.wires) : undefined;
+  }, [tab, panelSize, sys, defs, buildStep]);
   // For loading before the next render sees the library.
   const lib = useRef(new Map<string, PartDef>());
   useEffect(() => {
@@ -150,7 +198,20 @@ export function SystemPage({
 
   useEffect(() => {
     if (!visible) return;
-    void api.profiles().then((ps) => setProfiles(ps.map((p) => ({ id: p.id, name: p.name }))));
+    void api.profiles().then((ps) => {
+      setProfiles(ps.map((p) => ({ id: p.id, name: p.name })));
+      setSshHosts(
+        new Map(
+          ps
+            .map((p) => {
+              const host = p.ssh_alias ?? (p.port === 22 ? `${p.user}@${p.host}` : null);
+              const home = p.user === "root" ? "/root" : `/home/${p.user}`;
+              return [p.id, host ? { host, home } : null] as const;
+            })
+            .filter((e): e is [string, { host: string; home: string }] => e[1] !== null),
+        ),
+      );
+    });
     const ports = () => void espApi.ports().then((ps) => setEspPorts(ps.map((p) => p.name)));
     ports();
     const timer = window.setInterval(ports, 5000);
@@ -224,11 +285,71 @@ export function SystemPage({
     });
   }, []);
 
+  const moveMany = (moves: { id: string; x: number; y: number }[]) => {
+    const at = new Map(moves.map((m) => [m.id, m]));
+    setSys((s) =>
+      s
+        ? {
+            ...s,
+            nodes: s.nodes.map((n) => {
+              const m = at.get(n.id);
+              return m ? { ...n, x: m.x, y: m.y } : n;
+            }),
+          }
+        : s,
+    );
+  };
+  /** After a drop: a part over a breadboard snaps into its holes, and its legs plug in. */
+  const settle = useCallback((s: System, ids: string[]): System => {
+    let next = s;
+    for (const id of ids) {
+      const n = next.nodes.find((x) => x.id === id);
+      if (!n || lib.current.get(n.part)?.sim === "breadboard") continue;
+      // Parts that move along with their breadboard stay plugged as they are.
+      const board = mountOf(next, id);
+      if (board && ids.includes(board)) continue;
+      const shift = snapToHoles(next, lib.current, n);
+      if (shift)
+        next = {
+          ...next,
+          nodes: next.nodes.map((x) =>
+            x.id === id ? { ...x, x: x.x + shift.dx, y: x.y + shift.dy } : x,
+          ),
+        };
+      next = replug(next, lib.current, id);
+    }
+    return next;
+  }, []);
+  const moveEnd = (ids: string[]) =>
+    setSys((s) => {
+      if (!s) return s;
+      const next = settle(s, ids);
+      return next;
+    });
+
+  // ---------- Several parts: copy, paste, duplicate ----------
+  const pasteFrom = useCallback(
+    (clip: Clip, dx: number, dy: number) => {
+      const s = sysRef.current;
+      if (!s || !editable) return;
+      const r = pasteClip(s, clip, dx, dy, lib.current);
+      if (!r.ids.length) return;
+      change(r.sys);
+      setSelection(
+        r.ids.length > 1 ? { type: "nodes", ids: r.ids } : { type: "node", id: r.ids[0] },
+      );
+      setNotice(t("system.pasted", { n: r.ids.length }));
+    },
+    [change, editable, t],
+  );
+
   // Keys: undo/redo, delete the selection, Escape.
   useEffect(() => {
     if (!visible) return;
     const key = (e: KeyboardEvent) => {
-      const typing = (e.target as HTMLElement)?.closest("input, textarea, select");
+      const typing = (e.target as HTMLElement)?.closest(
+        "input, textarea, select, [contenteditable]",
+      );
       if (typing) return;
       if ((e.ctrlKey || e.metaKey) && e.code === "KeyZ") {
         e.preventDefault();
@@ -237,6 +358,25 @@ export function SystemPage({
       } else if ((e.ctrlKey || e.metaKey) && e.code === "KeyY") {
         e.preventDefault();
         doRedo();
+      } else if ((e.ctrlKey || e.metaKey) && e.code === "KeyC" && selectedNodes(selection).length) {
+        if (window.getSelection()?.toString()) return;
+        e.preventDefault();
+        void navigator.clipboard.writeText(
+          JSON.stringify(copyNodes(sysRef.current!, selectedNodes(selection))),
+        );
+      } else if ((e.ctrlKey || e.metaKey) && e.code === "KeyV" && editable) {
+        void navigator.clipboard.readText().then((text) => {
+          const clip = parseClip(text);
+          if (clip) pasteFrom(clip, 40, 40);
+        });
+      } else if (
+        (e.ctrlKey || e.metaKey) &&
+        e.code === "KeyD" &&
+        editable &&
+        selectedNodes(selection).length
+      ) {
+        e.preventDefault();
+        pasteFrom(copyNodes(sysRef.current!, selectedNodes(selection)), 40, 40);
       } else if (
         (e.key === "Delete" || e.key === "Backspace") &&
         selection &&
@@ -244,6 +384,7 @@ export function SystemPage({
         sysRef.current
       ) {
         const s = sysRef.current;
+        if (selection.type === "nodes") change(removeNodes(s, selection.ids));
         if (selection.type === "node") change(removeNode(s, selection.id));
         if (selection.type === "wire")
           change({ ...s, wires: s.wires.filter((w) => w.id !== selection.id) });
@@ -255,11 +396,15 @@ export function SystemPage({
         !e.ctrlKey &&
         !e.metaKey &&
         !e.altKey &&
-        selection?.type === "node" &&
+        selectedNodes(selection).length &&
         editable &&
         sysRef.current
       ) {
-        change(turnNode(sysRef.current, selection.id, lib.current));
+        let next = sysRef.current;
+        for (const id of selectedNodes(selection)) next = turnNode(next, id, lib.current);
+        change(settle(next, selectedNodes(selection)));
+      } else if (e.key === "Escape" && panelSize === "max") {
+        setPanelSize("normal");
       } else if (e.key === "Escape") {
         setTool("select");
         setSelection(null);
@@ -267,17 +412,31 @@ export function SystemPage({
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [visible, selection, editable, change, doUndo, doRedo]);
+  }, [visible, selection, editable, change, doUndo, doRedo, panelSize, pasteFrom, settle]);
 
   // ---------- Editing ----------
+
+  const arrangeAll = async () => {
+    if (!sys) return;
+    let next = sys;
+    // Parts move: the bend points the user set would pull the wires across the canvas.
+    if (
+      sys.wires.some((w) => w.points?.length) &&
+      (await ask(t("system.bend.arrangeAsk"), { title: t("system.arrange"), kind: "info" }))
+    )
+      next = { ...next, wires: next.wires.map((w) => ({ ...w, points: undefined })) };
+    change(arrange(next, defs));
+    window.setTimeout(() => canvas.current?.fit(), 30);
+  };
 
   const addPart = (part: string, x?: number, y?: number) => {
     if (!sys || !editable) return;
     const def = defs.get(part);
     const id = nextId(sys.nodes, "n");
-    const i = sys.nodes.length;
     const props: Record<string, unknown> = {};
-    change({
+    const seen = canvas.current?.visible() ?? undefined;
+    const spot = x === undefined || y === undefined ? freeSpot(sys, defs, part, seen) : { x, y };
+    const added: System = {
       ...sys,
       nodes: [
         ...sys.nodes,
@@ -285,13 +444,20 @@ export function SystemPage({
           id,
           part,
           label: partName(def),
-          x: x ?? 80 + (i % 4) * 280,
-          y: y ?? 60 + Math.floor(i / 4) * 260,
+          x: spot.x,
+          y: spot.y,
           ...(Object.keys(props).length ? { props } : {}),
         },
       ],
-    });
+    };
+    change(settle(added, [id]));
     setSelection({ type: "node", id });
+    // No room on screen: bring the new part into view.
+    if (
+      seen &&
+      (spot.x < seen.x || spot.y < seen.y || spot.x > seen.x + seen.w || spot.y > seen.y + seen.h)
+    )
+      requestAnimationFrame(() => canvas.current?.focus(id));
   };
 
   const addWire = (a: End, b: End) => {
@@ -322,7 +488,6 @@ export function SystemPage({
     setSys((s) =>
       s ? { ...s, nodes: s.nodes.map((n) => (n.id === id ? { ...n, x, y } : n)) } : s,
     );
-
   // ---------- Files ----------
 
   const create = async (name: string, template: string | null) => {
@@ -337,12 +502,23 @@ export function SystemPage({
   };
 
   const importSystem = async () => {
-    const path = await openDialog({ filters: [{ name: "BoardIt System", extensions: ["json"] }] });
+    const path = await openDialog({
+      filters: [{ name: "BoardIt System / Wokwi diagram.json", extensions: ["json"] }],
+    });
     if (typeof path !== "string") return;
     try {
-      const f = await systemApi.importFile(path);
+      const r = await systemApi.importFile(path);
       await refreshList();
-      await loadFile(f);
+      await loadFile(r.file);
+      if (r.wokwi) {
+        const w = r.wokwi;
+        const parts = [t("system.wokwi.opened")];
+        if (w.program) parts.push(t("system.wokwi.withCode", { file: w.program }));
+        if (w.unknown.length) parts.push(t("system.wokwi.unknown", { list: w.unknown.join(", ") }));
+        if (w.skippedWires) parts.push(t("system.wokwi.lostWires", { n: w.skippedWires }));
+        parts.push(t("system.wokwi.arrangeHint"));
+        setNotice(parts.join(" "));
+      }
     } catch (e) {
       setError(errorOf(e).message);
     }
@@ -357,6 +533,34 @@ export function SystemPage({
     if (path) {
       await api.saveText(path, JSON.stringify(sys, null, 2));
       setNotice(t("system.saved", { path }));
+    }
+  };
+
+  // A Wokwi project of the selected controller (or the only one), to run the real firmware there.
+  const WOKWI_BOARDS = ["esp32-devkitc", "arduino-uno"];
+  const wokwiNode = () => {
+    if (!sys) return null;
+    const picked = selectedNodes(selection)
+      .map((id) => sys.nodes.find((n) => n.id === id))
+      .find((n) => n && WOKWI_BOARDS.includes(n.part));
+    return picked ?? sys.nodes.find((n) => WOKWI_BOARDS.includes(n.part)) ?? null;
+  };
+  const exportWokwi = async () => {
+    const node = wokwiNode();
+    if (!sys || !node) {
+      setError(t("system.wokwi.noBoard"));
+      return;
+    }
+    const dir = await openDialog({ directory: true, title: t("system.wokwi.pickFolder") });
+    if (typeof dir !== "string") return;
+    try {
+      const r = await systemApi.wokwiExport(sys, node.id, dir);
+      const parts = [t("system.wokwi.saved", { node: node.label, files: r.files.join(", "), dir })];
+      if (r.skipped.length) parts.push(t("system.wokwi.skipped", { list: r.skipped.join(", ") }));
+      if (r.skippedWires) parts.push(t("system.wokwi.lostWires", { n: r.skippedWires }));
+      setNotice(parts.join(" "));
+    } catch (e) {
+      setError(errorOf(e).message);
     }
   };
 
@@ -375,6 +579,8 @@ export function SystemPage({
 
   const applyFrame = useCallback((f: Frame) => {
     setFrame(f);
+    const cur = sysRef.current;
+    if (cur) setHistory((h) => addSample(h, f.snapshot, cur, lib.current));
     if (f.events.length) {
       setEvents((ev) => (f.total < seen.current ? f.events : [...ev, ...f.events]).slice(-1000));
     }
@@ -387,6 +593,7 @@ export function SystemPage({
       const [id, f] = await systemApi.simStart(sys);
       seen.current = 0;
       setEvents([]);
+      setHistory([]);
       applyFrame(f);
       setSimId(id);
       setPaused(false);
@@ -533,6 +740,19 @@ export function SystemPage({
     }
   };
 
+  /** For the assembly mode: what a live board finds on its I2C bus, or null when it cannot. */
+  const liveI2c = async (node: string): Promise<number[] | null> => {
+    const n = sysRef.current?.nodes.find((x) => x.id === node);
+    const s = n?.binding?.kind === "profile" ? sessionFor(n.binding.id) : undefined;
+    if (!s) return null;
+    const r = await gpioApi.call<{ found?: number[] }>(s.info.id, { op: "i2c_scan", bus: 1 });
+    return r.ok ? (r.found ?? []) : null;
+  };
+  const canLiveI2c = (node: string) => {
+    const n = sys?.nodes.find((x) => x.id === node);
+    return n?.binding?.kind === "profile" && !!sessionFor(n.binding.id);
+  };
+
   /** A part the scan found: put it next to the board, wired to its I2C pins, power and ground. */
   const addFound = (board: string, part: string, addr: number) => {
     if (!sys) return;
@@ -631,66 +851,112 @@ export function SystemPage({
     return () => window.clearTimeout(timer);
   }, [printing]);
 
-  const deployAll = async () => {
-    if (!sys) return;
-    const programs = await systemApi.code(sys);
-    const plan: { label: string; run: () => Promise<void> }[] = [];
-    const skipped: string[] = [];
-    for (const pr of programs) {
-      const n = sys.nodes.find((x) => x.id === pr.node)!;
-      if (n.binding?.kind === "profile") {
-        const s = sessionFor(n.binding.id);
-        if (!s || s.isVirtual) {
-          skipped.push(t("system.deploy.offline", { node: n.label }));
-          continue;
-        }
-        plan.push({
-          label: t("system.deploy.toBoard", { node: n.label, file: `~/${pr.file}` }),
-          run: async () => {
-            const home = await api.filesHome(s.info.id);
-            const path = `${home}/${pr.file}`;
-            const parts = pr.file.split("/").slice(0, -1);
-            let dir = home;
-            for (const p of parts) {
-              dir = `${dir}/${p}`;
-              await api.mkdir(s.info.id, dir).catch(() => {});
-            }
-            await api.writeText(s.info.id, path, pr.code);
-          },
-        });
-      } else if (n.binding?.kind === "espPort" && pr.lang === "micropython") {
-        const port = n.binding.port;
-        plan.push({
-          label: t("system.deploy.toEsp", { node: n.label, port }),
-          run: () => espApi.fsWrite(port, "/main.py", pr.code),
-        });
-      } else {
-        skipped.push(t("system.deploy.unbound", { node: n.label }));
-      }
+  // What to send where: the targets of one deploy, from the canvas or from an earlier record.
+  type Job = Omit<Deployed, "ok" | "error">;
+  const [deployTick, setDeployTick] = useState(0);
+  const jobFor = (j: Job): { label: string; run: () => Promise<void> } | string => {
+    if (j.target.kind === "profile") {
+      const s = sessionFor(j.target.id);
+      if (!s || s.isVirtual) return t("system.deploy.offline", { node: j.label });
+      return {
+        label: t("system.deploy.toBoard", { node: j.label, file: `~/${j.file}` }),
+        run: async () => {
+          const home = await api.filesHome(s.info.id);
+          const parts = j.file.split("/").slice(0, -1);
+          let dir = home;
+          for (const p of parts) {
+            dir = `${dir}/${p}`;
+            await api.mkdir(s.info.id, dir).catch(() => {});
+          }
+          await api.writeText(s.info.id, `${home}/${j.file}`, j.code);
+        },
+      };
     }
-    if (!plan.length) {
+    const port = j.target.port;
+    return {
+      label: t("system.deploy.toEsp", { node: j.label, port }),
+      run: () => espApi.fsWrite(port, j.file, j.code),
+    };
+  };
+
+  // Ask once with the whole list, run it, keep a record.
+  const runDeploy = async (jobs: Job[], skipped: string[], title: string, intro: string) => {
+    const plan = jobs.map((j) => ({ job: j, step: jobFor(j) }));
+    for (const p of plan) if (typeof p.step === "string") skipped.push(p.step);
+    const ready = plan.filter(
+      (p): p is { job: Job; step: { label: string; run: () => Promise<void> } } =>
+        typeof p.step !== "string",
+    );
+    if (!ready.length) {
       setError([t("system.deploy.nothing"), ...skipped].join("\n"));
       return;
     }
     const errs = findings.filter((f) => f.level === "error").length;
     const text = [
-      t("system.deploy.confirm"),
-      ...plan.map((p) => "• " + p.label),
+      intro,
+      ...ready.map((p) => "• " + p.step.label),
       ...(skipped.length ? ["", t("system.deploy.skipped"), ...skipped.map((s) => "• " + s)] : []),
       ...(errs ? ["", t("system.deploy.withErrors", { n: errs })] : []),
     ].join("\n");
-    if (!(await ask(text, { kind: "warning", title: t("system.deploy.title") }))) return;
+    if (!(await ask(text, { kind: "warning", title }))) return;
     const report: string[] = [];
-    for (const p of plan) {
+    const done: Deployed[] = [];
+    for (const p of ready) {
       try {
-        await p.run();
-        report.push("✓ " + p.label);
+        await p.step.run();
+        report.push("✓ " + p.step.label);
+        done.push({ ...p.job, ok: true });
       } catch (e) {
-        report.push("✕ " + p.label + ": " + errorOf(e).message);
+        const message = errorOf(e).message;
+        report.push("✕ " + p.step.label + ": " + message);
+        done.push({ ...p.job, ok: false, error: message });
       }
+    }
+    if (file) {
+      await systemApi.recordDeploy(file, done).catch(() => {});
+      setDeployTick((n) => n + 1);
     }
     setNotice(report.join("\n"));
   };
+
+  const deployAll = async () => {
+    if (!sys) return;
+    const programs = await systemApi.code(sys);
+    const jobs: Job[] = [];
+    const skipped: string[] = [];
+    for (const pr of programs) {
+      const n = sys.nodes.find((x) => x.id === pr.node)!;
+      if (n.binding?.kind === "profile") {
+        jobs.push({ node: n.id, label: n.label, target: n.binding, file: pr.file, code: pr.code });
+      } else if (n.binding?.kind === "espPort" && pr.lang === "micropython") {
+        jobs.push({
+          node: n.id,
+          label: n.label,
+          target: n.binding,
+          file: "/main.py",
+          code: pr.code,
+        });
+      } else {
+        skipped.push(t("system.deploy.unbound", { node: n.label }));
+      }
+    }
+    await runDeploy(jobs, skipped, t("system.deploy.title"), t("system.deploy.confirm"));
+  };
+
+  // Put the programs of an earlier deploy back where they went.
+  const redeploy = (d: Deploy) =>
+    runDeploy(
+      d.items.map((it) => ({
+        node: it.node,
+        label: it.label,
+        target: it.target,
+        file: it.file,
+        code: it.code,
+      })),
+      [],
+      t("system.deploy.rollbackTitle"),
+      t("system.deploy.rollbackConfirm", { when: new Date(d.stamp).toLocaleString(language) }),
+    );
 
   // ---------- Render ----------
 
@@ -703,6 +969,82 @@ export function SystemPage({
       p.id.includes(q),
   );
   const label = (id: string) => sys?.nodes.find((n) => n.id === id)?.label ?? id;
+
+  // The toolbar's right part: what does not fit goes under "⋯", most used first.
+  const toolbarActions: {
+    key: string;
+    label: string;
+    title?: string;
+    run: () => void;
+    disabled?: boolean;
+    on?: boolean;
+    danger?: boolean;
+  }[] = [
+    {
+      key: "arrange",
+      label: `▦ ${t("system.arrange")}`,
+      title: t("system.arrangeHint"),
+      disabled: !sys || !editable,
+      run: () => void arrangeAll(),
+    },
+    { key: "fit", label: `⤢ ${t("system.fit")}`, run: () => canvas.current?.fit() },
+    ...(mode === "layout"
+      ? [
+          {
+            key: "power",
+            label: `⏚ ${t("system.powerLabels")}`,
+            title: t("system.powerLabelsHint"),
+            on: powerLabels,
+            run: () => {
+              localStorage.setItem("boardit.system.powerLabels", powerLabels ? "0" : "1");
+              setPowerLabels(!powerLabels);
+            },
+          },
+          {
+            key: "labels",
+            label: t("system.allLabels"),
+            title: t("system.allLabelsHint"),
+            on: allLabels,
+            run: () => {
+              localStorage.setItem("boardit.system.allLabels", allLabels ? "0" : "1");
+              setAllLabels(!allLabels);
+            },
+          },
+        ]
+      : []),
+    {
+      key: "deploy",
+      label: `⇪ ${t("system.deploy.button")}`,
+      title: t("system.deploy.hint"),
+      disabled: !sys || !editable,
+      run: () => void deployAll(),
+    },
+    { key: "new", label: t("system.new"), run: () => setCreating(true) },
+    { key: "import", label: t("system.import"), run: () => void importSystem() },
+    {
+      key: "export",
+      label: t("system.exportFile"),
+      disabled: !sys,
+      run: () => void exportSystem(),
+    },
+    {
+      key: "wokwi",
+      label: "Wokwi…",
+      title: t("system.wokwi.hint"),
+      disabled: !sys || !wokwiNode(),
+      run: () => void exportWokwi(),
+    },
+    { key: "passport", label: t("system.passport"), disabled: !sys, run: () => void passport() },
+    { key: "svg", label: "SVG", disabled: !sys, run: () => void exportImage("svg") },
+    { key: "png", label: "PNG", disabled: !sys, run: () => void exportImage("png") },
+    {
+      key: "delete",
+      label: t("common.delete"),
+      danger: true,
+      disabled: !sys,
+      run: () => void deleteSystem(),
+    },
+  ];
 
   return (
     <div className="sys-page">
@@ -730,14 +1072,6 @@ export function SystemPage({
             onBlur={() => void refreshList()}
           />
         )}
-        <button onClick={() => setCreating(true)}>{t("system.new")}</button>
-        <button onClick={() => void importSystem()}>{t("system.import")}</button>
-        <button disabled={!sys} onClick={() => void exportSystem()}>
-          {t("system.exportFile")}
-        </button>
-        <button disabled={!sys} className="danger" onClick={() => void deleteSystem()}>
-          {t("common.delete")}
-        </button>
         <span className="sep" />
         <button disabled={!undo.length || !editable} onClick={doUndo} title="Ctrl+Z">
           ↶
@@ -769,44 +1103,6 @@ export function SystemPage({
             ))}
           </select>
         )}
-        {mode === "layout" && (
-          <>
-            <button
-              className={powerLabels ? "active" : ""}
-              aria-pressed={powerLabels}
-              title={t("system.powerLabelsHint")}
-              onClick={() => {
-                localStorage.setItem("boardit.system.powerLabels", powerLabels ? "0" : "1");
-                setPowerLabels(!powerLabels);
-              }}
-            >
-              ⏚ {t("system.powerLabels")}
-            </button>
-            <button
-              className={allLabels ? "active" : ""}
-              aria-pressed={allLabels}
-              title={t("system.allLabelsHint")}
-              onClick={() => {
-                localStorage.setItem("boardit.system.allLabels", allLabels ? "0" : "1");
-                setAllLabels(!allLabels);
-              }}
-            >
-              {t("system.allLabels")}
-            </button>
-          </>
-        )}
-        <button
-          disabled={!sys || !editable}
-          title={t("system.arrangeHint")}
-          onClick={() => {
-            if (!sys) return;
-            change(arrange(sys, defs));
-            window.setTimeout(() => canvas.current?.fit(), 30);
-          }}
-        >
-          ▦ {t("system.arrange")}
-        </button>
-        <button onClick={() => canvas.current?.fit()}>⤢ {t("system.fit")}</button>
         <span className="sep" />
         {simId === null ? (
           <button className="primary" disabled={!sys} onClick={() => void startSim()}>
@@ -819,32 +1115,45 @@ export function SystemPage({
             </button>
             <button onClick={() => setPaused(!paused)}>{paused ? "▶" : "❚❚"}</button>
             <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
-              {[1, 2, 5, 10].map((s) => (
+              {SPEEDS.map((s) => (
                 <option key={s} value={s}>
                   {s}×
                 </option>
               ))}
             </select>
-            <span className="muted small">{((frame?.snapshot.t ?? 0) / 1000).toFixed(1)} s</span>
+            <span className="muted small">{simClock(frame?.snapshot.t ?? 0)}</span>
           </>
         )}
-        <span className="grow" />
-        <button disabled={!sys} onClick={() => void exportImage("svg")}>
-          SVG
-        </button>
-        <button disabled={!sys} onClick={() => void exportImage("png")}>
-          PNG
-        </button>
-        <button disabled={!sys} onClick={() => void passport()}>
-          {t("system.passport")}
-        </button>
-        <button
-          disabled={!sys || !editable}
-          onClick={() => void deployAll()}
-          title={t("system.deploy.hint")}
-        >
-          ⇪ {t("system.deploy.button")}
-        </button>
+        <span className="sep" />
+        <OverflowRow
+          className="sys-actions"
+          grow
+          moreTitle={t("app.moreActions")}
+          // The handlers run on a click only, never while drawing.
+          // eslint-disable-next-line react-hooks/refs
+          items={toolbarActions.map((a) => ({
+            key: a.key,
+            onSelect: a.run,
+            disabled: a.disabled,
+            menu: (
+              <>
+                <span className="pane-view-icon">{a.on ? "✓" : ""}</span>
+                {a.label}
+              </>
+            ),
+            node: (
+              <button
+                className={`${a.on ? "active" : ""} ${a.danger ? "danger" : ""}`}
+                aria-pressed={a.on}
+                disabled={a.disabled}
+                title={a.title}
+                onClick={a.run}
+              >
+                {a.label}
+              </button>
+            ),
+          }))}
+        />
       </div>
 
       {(notice || error) && (
@@ -905,7 +1214,7 @@ export function SystemPage({
             })}
             <p className="muted small">{t("system.ownParts", { dir: partsDir })}</p>
           </aside>
-          <div className="sys-center">
+          <div className={`sys-center panel-${panelSize}`}>
             {simId !== null && <div className="sys-sim-banner">{t("system.sim.banner")}</div>}
             <Canvas
               ref={canvas}
@@ -927,15 +1236,32 @@ export function SystemPage({
                 missing: t("system.live.missing"),
                 offline: t("system.live.offline"),
                 linkHint: t("system.linkHint"),
+                bendHint: t("system.bend.hint"),
               }}
               onSelect={setSelection}
               onMoveStart={moveStart}
               onMove={move}
+              onMoveMany={moveMany}
+              focusWires={buildFocus}
+              onMoveEnd={moveEnd}
               onWire={addWire}
               onLink={addLink}
               onSimInput={simInput}
               onDropPart={addPart}
               onOpenNode={openNode}
+              onBendStart={moveStart}
+              onBend={(wire, points) =>
+                setSys((s) =>
+                  s
+                    ? {
+                        ...s,
+                        wires: s.wires.map((w) =>
+                          w.id === wire ? { ...w, points: points.length ? points : undefined } : w,
+                        ),
+                      }
+                    : s,
+                )
+              }
             />
             <Panels
               tab={tab}
@@ -945,6 +1271,7 @@ export function SystemPage({
               defs={defs}
               findings={findings}
               events={events}
+              history={history}
               simRunning={simId !== null}
               onFocus={(id) => {
                 setSelection({ type: "node", id });
@@ -952,6 +1279,31 @@ export function SystemPage({
               }}
               onVcd={() => void saveVcd()}
               onRestore={(old) => change({ ...old, name: sys.name })}
+              deployTick={deployTick}
+              onRedeploy={(d) => void redeploy(d)}
+              editable={editable}
+              onEdit={(next) => change(next, { undoable: false })}
+              remoteFor={(node, prog) => {
+                const n = sys.nodes.find((x) => x.id === node);
+                if (n?.binding?.kind !== "profile" || prog.lang !== "python") return null;
+                const h = sshHosts.get(n.binding.id);
+                if (!h) return null;
+                const dir = prog.file.split("/").slice(0, -1).join("/");
+                return { host: h.host, folder: `${h.home}/${dir}` };
+              }}
+              size={panelSize}
+              height={panelH}
+              onSize={setPanelSize}
+              onHeight={setPanelH}
+              liveI2c={liveI2c}
+              canLiveI2c={canLiveI2c}
+              buildStep={buildStep}
+              onBuildStep={setBuildStep}
+              onChange={(next) => change(next)}
+              drawing={() => {
+                const el = canvas.current?.svg();
+                return el ? standaloneSvg(el, bounds(sys, defs, "layout"), "#ffffff") : null;
+              }}
             />
           </div>
           <Inspector
@@ -1050,6 +1402,8 @@ export function SystemPage({
   );
 }
 
+const TEMPLATE_GROUPS = ["home", "security", "learn", "monitor"] as const;
+
 function NewSystem({
   templates,
   onCreate,
@@ -1062,6 +1416,16 @@ function NewSystem({
   const { t, language } = useT();
   const ru = language === "ru";
   const [name, setName] = useState("");
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const groups = TEMPLATE_GROUPS.map((g) => {
+    const list = templates.filter(
+      (tp) =>
+        (tp.group || "home") === g &&
+        (!q || [tp.name, tp.nameRu, tp.about, tp.aboutRu].some((x) => x.toLowerCase().includes(q))),
+    );
+    return [g, list] as const;
+  }).filter(([, list]) => list.length > 0);
   return (
     <div className="sys-new no-print">
       <h2>{t("system.newTitle")}</h2>
@@ -1082,19 +1446,35 @@ function NewSystem({
         </button>
         {onCancel && <button onClick={onCancel}>{t("common.cancel")}</button>}
       </div>
-      <h3>{t("system.templates")}</h3>
-      <div className="sys-templates">
-        {templates.map((tp) => (
-          <button
-            key={tp.id}
-            data-template={tp.id}
-            onClick={() => onCreate(name.trim() || (ru ? tp.nameRu : tp.name), tp.id)}
-          >
-            <b>{ru ? tp.nameRu : tp.name}</b>
-            <span className="muted small">{ru ? tp.aboutRu : tp.about}</span>
-          </button>
-        ))}
+      <div className="sys-tpl-head">
+        <h3>{t("system.templates")}</h3>
+        <input
+          type="search"
+          className="sys-tpl-search"
+          placeholder={t("system.tplSearch")}
+          aria-label={t("system.tplSearch")}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
       </div>
+      {groups.length === 0 && <p className="muted">{t("system.tplNone")}</p>}
+      {groups.map(([g, list]) => (
+        <section key={g} className="sys-tpl-group">
+          <h4>{t(`system.tplGroup.${g}`)}</h4>
+          <div className="sys-templates">
+            {list.map((tp) => (
+              <button
+                key={tp.id}
+                data-template={tp.id}
+                onClick={() => onCreate(name.trim() || (ru ? tp.nameRu : tp.name), tp.id)}
+              >
+                <b>{ru ? tp.nameRu : tp.name}</b>
+                <span className="muted small">{ru ? tp.aboutRu : tp.about}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }

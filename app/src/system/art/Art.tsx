@@ -5,7 +5,7 @@
  */
 import { createContext, useContext, type JSX } from "react";
 import type { PartDef, SysNode } from "../api";
-import { MM, type Art as ArtGeom, type ArtPin } from "./geom";
+import { BB, MM, type Art as ArtGeom, type ArtPin } from "./geom";
 import { useWokwi } from "./wokwi";
 
 type State = Record<string, unknown> | undefined;
@@ -894,7 +894,7 @@ function Pump({ on }: { on: boolean }) {
   );
 }
 
-function Supply({ a, battery }: { a: ArtGeom; battery: boolean }) {
+function Supply({ a, battery, volts = 5 }: { a: ArtGeom; battery: boolean; volts?: number }) {
   const [p1, p2] = a.pins;
   const tx = mm(p1.x) - 4;
   return (
@@ -946,16 +946,592 @@ function Supply({ a, battery }: { a: ArtGeom; battery: boolean }) {
           <rect x={-2} y={14} width={3} height={3} fill="#1b1b1b" />
           <circle cx={30} cy={10} r={0.7} fill="#3ddc84" />
           <Text x={18} y={20} size={3} anchor="middle" weight={700}>
-            5V ⎓ 3A
+            {volts === 12 ? "12V ⎓ 5A" : "5V ⎓ 3A"}
           </Text>
         </>
       )}
       <Text x={mm(p1.x)} y={9.8} size={1.6} anchor="middle">
-        +5V
+        {volts === 12 ? "+12V" : "+5V"}
       </Text>
       <Text x={mm(p2.x)} y={9.8} size={1.6} anchor="middle">
         GND
       </Text>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- More modules (0.1.3)
+
+/** Header pins with their names printed beside them, on the board. */
+function Pins({
+  a,
+  screw,
+  size = 1.3,
+}: {
+  a: ArtGeom;
+  /** Pin ids drawn as screw terminals instead of header pins. */
+  screw?: string[];
+  size?: number;
+}) {
+  return (
+    <>
+      {a.pins.map((p) => {
+        const x = mm(p.x);
+        const y = mm(p.y);
+        const isScrew = screw?.includes(p.id ?? p.label);
+        const pin = isScrew ? <Screw x={x} y={y} /> : <HeaderPin x={x} y={y} />;
+        const gap = isScrew ? 2.4 : 1.9;
+        let label: JSX.Element;
+        if (p.dir === "l" || p.dir === "r") {
+          label = (
+            <Text
+              x={p.dir === "l" ? x + gap : x - gap}
+              y={y + size * 0.36}
+              size={size}
+              anchor={p.dir === "l" ? "start" : "end"}
+            >
+              {p.label}
+            </Text>
+          );
+        } else {
+          const ty = p.dir === "d" ? y - gap : y + gap;
+          label = (
+            <text
+              x={x}
+              y={ty}
+              fontSize={size * 0.8}
+              fill={WHITE}
+              textAnchor={p.dir === "d" ? "start" : "end"}
+              transform={`rotate(-90 ${x} ${ty})`}
+              dominantBaseline="middle"
+              fontFamily="ui-sans-serif, system-ui, sans-serif"
+              className="sys-silk"
+            >
+              {p.label}
+            </text>
+          );
+        }
+        return (
+          <g key={p.id ?? p.label}>
+            {pin}
+            {label}
+          </g>
+        );
+      })}
+    </>
+  );
+}
+
+function Pcb({ w, h, fill, rx = 1 }: { w: number; h: number; fill: string; rx?: number }) {
+  return (
+    <rect
+      x={0}
+      y={0}
+      width={w}
+      height={h}
+      rx={rx}
+      fill={fill}
+      stroke="#00000055"
+      strokeWidth={0.25}
+    />
+  );
+}
+
+/** A two-wire lead from the pins to a part: red to +, black to −. */
+function Leads({ a, to }: { a: ArtGeom; to: number }) {
+  return (
+    <>
+      {a.pins.map((p, i) => (
+        <path
+          key={p.label}
+          d={`M${mm(p.x)},${mm(p.y)} H${to}`}
+          stroke={i === 0 ? "#d33a3a" : "#222"}
+          strokeWidth={0.9}
+          strokeLinecap="round"
+        />
+      ))}
+    </>
+  );
+}
+
+function Resistor({ x, y, w = 6 }: { x: number; y: number; w?: number }) {
+  return (
+    <g>
+      <line x1={x - 1} y1={y} x2={x + w + 1} y2={y} stroke={SILVER} strokeWidth={0.4} />
+      <rect x={x} y={y - 0.9} width={w} height={1.8} rx={0.8} fill="#d8c39a" />
+      {[1.2, 2.2, 3.2, 4.8].map((d, i) => (
+        <rect
+          key={d}
+          x={x + d}
+          y={y - 0.9}
+          width={0.45}
+          height={1.8}
+          fill={["#8b4513", "#111", "#e3342f", "#c9a227"][i]}
+        />
+      ))}
+    </g>
+  );
+}
+
+function Divider({ a }: { a: ArtGeom }) {
+  return (
+    <>
+      <Pcb w={16} h={9} fill="#2b5d34" />
+      <Resistor x={3.4} y={2.6} />
+      <Resistor x={3.4} y={6.4} />
+      <Text x={8} y={5.2} size={0.9} anchor="middle" fill="#cfe8d2">
+        10k / 20k
+      </Text>
+      <Pins a={a} size={1.0} />
+    </>
+  );
+}
+
+function Reed({ a, on }: { a: ArtGeom; on: boolean }) {
+  return (
+    <>
+      <line x1={1} y1={4} x2={33} y2={4} stroke={SILVER} strokeWidth={0.45} />
+      <rect
+        x={8}
+        y={2}
+        width={18}
+        height={4}
+        rx={2}
+        fill="#cfe9f5"
+        opacity={0.55}
+        stroke="#9cc4d6"
+        strokeWidth={0.2}
+      />
+      <path
+        d={on ? "M9,4 H17 M17,4 H25" : "M9,4 H16.4 M17.6,3.4 L25,4"}
+        stroke={GOLD_D}
+        strokeWidth={0.5}
+      />
+      <Pins a={a} size={1.0} />
+    </>
+  );
+}
+
+function Float({ a, on }: { a: ArtGeom; on: boolean }) {
+  const y = on ? 12 : 19;
+  return (
+    <>
+      {a.pins.map((p) => (
+        <line
+          key={p.label}
+          x1={mm(p.x)}
+          y1={mm(p.y)}
+          x2={mm(p.x)}
+          y2={6}
+          stroke={SILVER}
+          strokeWidth={0.4}
+        />
+      ))}
+      <rect x={6.5} y={5} width={3} height={27} rx={1.2} fill="#e9e9e4" stroke="#b7b7ae" />
+      <rect x={3} y={y} width={10} height={8} rx={3.5} fill="#f2f2ee" stroke="#b7b7ae" />
+      <rect x={1} y={4} width={14} height={2.4} rx={0.8} fill="#2c2f33" />
+    </>
+  );
+}
+
+function Ttp223({ a, on }: { a: ArtGeom; on: boolean }) {
+  return (
+    <>
+      <Pcb w={15} h={11} fill="#c0392b" />
+      <circle cx={10} cy={5.5} r={3.6} fill="none" stroke={GOLD} strokeWidth={0.6} />
+      <circle cx={10} cy={5.5} r={2.2} fill={GOLD} opacity={0.6} />
+      <circle cx={13.4} cy={1.6} r={0.5} fill={on ? "#ff4d4d" : "#5a1d1d"} />
+      <Pins a={a} size={0.9} />
+    </>
+  );
+}
+
+function BuzzerModule({ a, on }: { a: ArtGeom; on: boolean }) {
+  return (
+    <>
+      <Pcb w={20} h={15} fill="#1e5ab8" />
+      <circle cx={13} cy={7.5} r={5.6} fill="#151515" />
+      <circle cx={13} cy={7.5} r={1.1} fill="#2c2c2c" />
+      <Text x={13} y={13.9} size={0.9} anchor="middle">
+        +
+      </Text>
+      {on && (
+        <Text x={19.5} y={2.6} size={2} anchor="end" fill="#ffd166">
+          ♪
+        </Text>
+      )}
+      <Pins a={a} size={1.0} />
+    </>
+  );
+}
+
+function Strip({ a, color }: { a: ArtGeom; color?: string }) {
+  const lit = color && color !== "#000000" ? color : undefined;
+  return (
+    <>
+      <rect x={0} y={0} width={136} height={10} rx={0.6} fill="#f2f2f2" stroke="#c8c8c8" />
+      <rect x={0} y={0.8} width={4.6} height={8.4} fill="#c79b3b" opacity={0.8} />
+      {Array.from({ length: 8 }, (_, i) => {
+        const x = 10 + i * 16.6;
+        return (
+          <g key={i}>
+            {lit && <circle cx={x + 2.5} cy={5} r={5} fill={lit} opacity={0.35} />}
+            <rect
+              x={x}
+              y={2.5}
+              width={5}
+              height={5}
+              fill="#fafafa"
+              stroke="#bdbdbd"
+              strokeWidth={0.2}
+            />
+            <circle cx={x + 2.5} cy={5} r={1.6} fill={lit ?? "#e5e5e5"} />
+            <Text x={x + 9} y={8.8} size={0.8} anchor="middle" fill="#8a8a8a">
+              ✂
+            </Text>
+          </g>
+        );
+      })}
+      {a.pins.map((p) => (
+        <g key={p.label}>
+          <circle cx={mm(p.x)} cy={mm(p.y)} r={0.8} fill={GOLD} />
+          <Text x={2.4} y={mm(p.y) + 0.35} size={0.9} fill="#444">
+            {p.label}
+          </Text>
+        </g>
+      ))}
+    </>
+  );
+}
+
+function Tm1637({ a, text }: { a: ArtGeom; text: string }) {
+  const digits = (text.replace(/[^0-9 .:-]/g, "") || "    ").slice(-4).padStart(4, " ");
+  return (
+    <>
+      <Pcb w={42} h={24} fill="#1e5ab8" />
+      <rect x={8} y={3} width={31} height={18} rx={0.8} fill="#111" />
+      {digits.split("").map((d, i) => (
+        <text
+          key={i}
+          x={12 + i * 7.4}
+          y={17}
+          fontSize={11}
+          fill={d.trim() ? "#ff3b3b" : "#3a1414"}
+          fontFamily="ui-monospace, monospace"
+        >
+          {d.trim() ? d : "8"}
+        </text>
+      ))}
+      <Pins a={a} size={1.0} />
+    </>
+  );
+}
+
+function Ina219({ a }: { a: ArtGeom }) {
+  return (
+    <>
+      <Pcb w={25.5} h={22.5} fill="#6b3fa0" />
+      <rect x={20} y={5.5} width={5.5} height={11.5} rx={0.5} fill="#2f8f4e" />
+      <rect x={10} y={9} width={5} height={2.6} fill="#1a1a1a" />
+      <Text x={12.5} y={7.6} size={1} anchor="middle">
+        R100
+      </Text>
+      <rect x={9.5} y={14} width={4} height={4} fill="#1a1a1a" />
+      <Text x={12} y={21} size={1.3} anchor="middle" weight={600}>
+        INA219
+      </Text>
+      <Pins a={a} screw={["VIN+", "VIN-"]} size={1.0} />
+    </>
+  );
+}
+
+function Ads1115({ a }: { a: ArtGeom }) {
+  return (
+    <>
+      <Pcb w={28} h={18} fill="#1a3d6e" />
+      <rect x={11} y={6} width={6} height={6} fill="#1a1a1a" />
+      <Text x={14} y={15.8} size={1.2} anchor="middle" weight={600}>
+        ADS1115
+      </Text>
+      <Pins a={a} size={1.0} />
+    </>
+  );
+}
+
+function Rc522({ a, card }: { a: ArtGeom; card?: string }) {
+  return (
+    <>
+      <Pcb w={40} h={60} fill="#1e5ab8" />
+      <rect x={4} y={4} width={32} height={32} rx={2} fill="none" stroke={GOLD} strokeWidth={0.8} />
+      <rect
+        x={7}
+        y={7}
+        width={26}
+        height={26}
+        rx={1.5}
+        fill="none"
+        stroke={GOLD}
+        strokeWidth={0.6}
+      />
+      <rect x={15} y={40} width={10} height={7} fill="#1a1a1a" />
+      <Mount x={3.5} y={52} r={1.3} />
+      <Mount x={36.5} y={52} r={1.3} />
+      <Text x={20} y={20.5} size={2} anchor="middle" fill="#cfe1ff">
+        RFID-RC522
+      </Text>
+      {card && (
+        <Text x={20} y={26} size={1.6} anchor="middle" fill="#ffd166">
+          {card}
+        </Text>
+      )}
+      <Pins a={a} size={1.0} />
+    </>
+  );
+}
+
+function L298n({ a }: { a: ArtGeom }) {
+  return (
+    <>
+      <Pcb w={43} h={43} fill="#c0392b" />
+      <rect x={11} y={2} width={21} height={20} rx={0.6} fill="#2a2d31" />
+      {[13, 15.5, 18, 20.5, 23, 25.5, 28].map((x) => (
+        <rect key={x} x={x} y={3} width={1.3} height={18} fill="#3d4146" />
+      ))}
+      <rect x={0} y={9} width={6} height={11} rx={0.5} fill="#2f80d0" />
+      <rect x={37} y={9} width={6} height={11} rx={0.5} fill="#2f80d0" />
+      <rect x={3} y={38} width={16} height={6} rx={0.5} fill="#2f80d0" />
+      <circle cx={8} cy={30} r={3} fill="#2c2c2c" />
+      <circle cx={35} cy={30} r={3} fill="#2c2c2c" />
+      <Text x={21.5} y={26.5} size={1.6} anchor="middle" weight={700}>
+        L298N
+      </Text>
+      <Pins a={a} screw={["OUT1", "OUT2", "OUT3", "OUT4", "VS", "GND", "V5"]} size={0.9} />
+    </>
+  );
+}
+
+function DcMotor({ a, dir, speed }: { a: ArtGeom; dir: number; speed: number }) {
+  return (
+    <>
+      <Leads a={a} to={9} />
+      <rect x={9} y={3} width={22} height={17} rx={2} fill="#c9ccd1" stroke="#8d949d" />
+      <rect x={30} y={1} width={35} height={21} rx={1.5} fill="#f4c430" stroke="#c9a227" />
+      <circle cx={56} cy={11.5} r={3.5} fill="#f0d27a" stroke="#c9a227" />
+      <rect
+        x={54.8}
+        y={7}
+        width={2.4}
+        height={9}
+        fill="#fff6d0"
+        stroke="#c9a227"
+        strokeWidth={0.2}
+      />
+      {dir !== 0 && (
+        <Text x={44} y={13} size={3.4} anchor="middle" fill="#7a5c00" weight={700}>
+          {dir > 0 ? "↻" : "↺"} {Math.round(speed)}%
+        </Text>
+      )}
+    </>
+  );
+}
+
+function Stepper({ a, angle }: { a: ArtGeom; angle: number }) {
+  return (
+    <>
+      <Pcb w={34} h={34} fill="#2b5d34" />
+      <rect x={12} y={5} width={8} height={14} rx={0.5} fill="#1a1a1a" />
+      <Text x={16} y={23} size={1.2} anchor="middle">
+        ULN2003
+      </Text>
+      {[0, 1, 2, 3].map((i) => (
+        <circle key={i} cx={27} cy={7 + i * 4} r={0.9} fill="#ff4d4d" opacity={0.7} />
+      ))}
+      <path d="M34,17 H40" stroke="#3a6fd8" strokeWidth={2} />
+      <circle cx={55} cy={17} r={14} fill="#c9ccd1" stroke="#8d949d" strokeWidth={0.4} />
+      <circle cx={55} cy={17} r={9} fill="#b0b5bc" />
+      <g transform={`rotate(${angle} 55 17)`}>
+        <rect
+          x={54}
+          y={8}
+          width={2}
+          height={9}
+          rx={0.6}
+          fill="#f4c430"
+          stroke="#a8873a"
+          strokeWidth={0.2}
+        />
+      </g>
+      <circle cx={55} cy={17} r={2} fill="#f4c430" />
+      <Pins a={a} size={1.0} />
+    </>
+  );
+}
+
+function Fan({ a, on }: { a: ArtGeom; on: boolean }) {
+  return (
+    <>
+      <Leads a={a} to={6} />
+      <rect x={6} y={0} width={40} height={40} rx={3} fill="#2a2d31" stroke="#16181b" />
+      <circle cx={26} cy={20} r={17} fill="#16181b" />
+      <g className={on ? "sys-spin" : undefined} style={{ transformOrigin: "26px 20px" }}>
+        {[0, 72, 144, 216, 288].map((r) => (
+          <path
+            key={r}
+            d="M26,20 C30,8 37,10 36,16 C34,19 29,20 26,20 Z"
+            fill="#3d4146"
+            transform={`rotate(${r} 26 20)`}
+          />
+        ))}
+      </g>
+      <circle cx={26} cy={20} r={5} fill="#2a2d31" />
+      {[8.5, 43.5].flatMap((x) =>
+        [2.5, 37.5].map((y) => <circle key={`${x}${y}`} cx={x} cy={y} r={1.4} fill="#0c0c0d" />),
+      )}
+    </>
+  );
+}
+
+function Lock({ a, on }: { a: ArtGeom; on: boolean }) {
+  return (
+    <>
+      <Leads a={a} to={8} />
+      <rect x={8} y={2} width={40} height={24} rx={1.5} fill="#c9ccd1" stroke="#8d949d" />
+      <rect x={12} y={6} width={22} height={16} rx={1} fill="#3a3f47" />
+      <rect
+        x={on ? 46 : 48}
+        y={10}
+        width={12}
+        height={8}
+        rx={1.5}
+        fill="#e6e8eb"
+        stroke="#8d949d"
+      />
+      <Text x={23} y={15.5} size={2.4} anchor="middle" weight={700}>
+        12V
+      </Text>
+      <Text x={23} y={24.5} size={1.6} anchor="middle" fill="#3a3f47">
+        {on ? "OPEN" : "LOCK"}
+      </Text>
+    </>
+  );
+}
+
+function Heater({ a, on }: { a: ArtGeom; on: boolean }) {
+  return (
+    <>
+      <Leads a={a} to={8} />
+      <rect
+        x={8}
+        y={0}
+        width={48}
+        height={36}
+        rx={3}
+        fill={on ? "#d9622b" : "#8a3d1f"}
+        stroke="#5c2814"
+      />
+      <path
+        d="M12,6 H52 V12 H12 V18 H52 V24 H12 V30 H52"
+        fill="none"
+        stroke={on ? "#ffd2a6" : "#b86a45"}
+        strokeWidth={0.8}
+      />
+      <Text x={32} y={21} size={3} anchor="middle" weight={700}>
+        12V 10W
+      </Text>
+    </>
+  );
+}
+
+function GrowLight({ a, on }: { a: ArtGeom; on: boolean }) {
+  return (
+    <>
+      <rect x={0} y={0} width={104} height={10} rx={0.6} fill="#f2f2f2" stroke="#c8c8c8" />
+      {Array.from({ length: 16 }, (_, i) => {
+        const x = 8 + i * 6;
+        const c = i % 4 === 3 ? "#3b6cff" : "#ff2a4d";
+        return (
+          <g key={i}>
+            {on && <circle cx={x + 2} cy={5} r={3.4} fill={c} opacity={0.3} />}
+            <rect
+              x={x}
+              y={3}
+              width={4}
+              height={4}
+              fill={on ? c : "#e0e0e0"}
+              stroke="#bdbdbd"
+              strokeWidth={0.15}
+            />
+          </g>
+        );
+      })}
+      {a.pins.map((p) => (
+        <g key={p.label}>
+          <circle cx={mm(p.x)} cy={mm(p.y)} r={0.8} fill={GOLD} />
+        </g>
+      ))}
+    </>
+  );
+}
+
+/** A half-size breadboard: holes, the middle channel, and the + / − rails. */
+function Breadboard({ a }: { a: ArtGeom }) {
+  const W = BB.w;
+  const H = BB.h;
+  return (
+    <>
+      <rect
+        x={0}
+        y={0}
+        width={W}
+        height={H}
+        rx={1.4}
+        fill="#f4f1e8"
+        stroke="#d6d0bf"
+        strokeWidth={0.3}
+      />
+      <rect x={1} y={25.4} width={W - 2} height={1.6} rx={0.6} fill="#e2ddcd" />
+      {[
+        [2.2, "#d33a3a"],
+        [7.3, "#3a6fd8"],
+        [48.2, "#3a6fd8"],
+        [53.3, "#d33a3a"],
+      ].map(([y, c]) => (
+        <line
+          key={String(y)}
+          x1={2}
+          y1={y as number}
+          x2={W - 2}
+          y2={y as number}
+          stroke={c as string}
+          strokeWidth={0.3}
+        />
+      ))}
+      {a.pins.map((p) => (
+        <rect
+          key={p.id}
+          x={mm(p.x) - 0.5}
+          y={mm(p.y) - 0.5}
+          width={1}
+          height={1}
+          rx={0.15}
+          fill="#3b3a36"
+        />
+      ))}
+      {[1, 5, 10, 15, 20, 25, 30].map((c) => (
+        <g key={c}>
+          <Text x={BB.col(c)} y={10.2} size={1.1} anchor="middle" fill="#8a8473">
+            {c}
+          </Text>
+          <Text x={BB.col(c)} y={41.9} size={1.1} anchor="middle" fill="#8a8473">
+            {c}
+          </Text>
+        </g>
+      ))}
+      {"abcdefghij".split("").map((r, i) => (
+        <Text key={r} x={1.6} y={BB.row(i) + 0.4} size={1.1} anchor="middle" fill="#8a8473">
+          {r}
+        </Text>
+      ))}
     </>
   );
 }
@@ -1063,11 +1639,12 @@ function Wokwi({ a, def, node, st }: { a: ArtGeom; def: PartDef; node: SysNode; 
     props.hasSignal = st?.on === true;
   } else if (def.id === "servo") {
     props.angle = Number(st?.angle ?? 90);
-  } else if (def.id === "lcd1602") {
+  } else if (def.id === "lcd1602" || def.id === "lcd2004") {
     props.text = st?.shown !== undefined ? String(st.shown) : "";
   }
   const svg = useWokwi(a.draw, a.attrs, props);
   const glow = def.id === "led" && st?.on === true;
+  const duty = typeof st?.duty === "number" ? st.duty : 100;
   return (
     <>
       {glow && (
@@ -1077,6 +1654,7 @@ function Wokwi({ a, def, node, st }: { a: ArtGeom; def: PartDef; node: SysNode; 
           r={Math.max(a.w, a.h) * 0.55}
           className="sys-led-glow"
           fill={String(props.color)}
+          opacity={0.25 + (0.75 * duty) / 100}
         />
       )}
       {svg ? (
@@ -1164,6 +1742,44 @@ export function PartArt({
         return <Supply a={art} battery={false} />;
       case "battery":
         return <Supply a={art} battery />;
+      case "breadboard":
+        return <Breadboard a={art} />;
+      case "psu12":
+        return <Supply a={art} battery={false} volts={12} />;
+      case "divider":
+        return <Divider a={art} />;
+      case "reed":
+        return <Reed a={art} on={on} />;
+      case "float":
+        return <Float a={art} on={on} />;
+      case "ttp223":
+        return <Ttp223 a={art} on={Number(st?.touch ?? 0) > 0.5} />;
+      case "buzzer-module":
+        return <BuzzerModule a={art} on={on} />;
+      case "ws2812":
+        return <Strip a={art} color={typeof st?.color === "string" ? st.color : undefined} />;
+      case "tm1637":
+        return <Tm1637 a={art} text={st?.shown !== undefined ? String(st.shown) : ""} />;
+      case "ina219":
+        return <Ina219 a={art} />;
+      case "ads1115":
+        return <Ads1115 a={art} />;
+      case "rc522":
+        return <Rc522 a={art} card={typeof st?.card === "string" ? st.card : undefined} />;
+      case "l298n":
+        return <L298n a={art} />;
+      case "dc-motor":
+        return <DcMotor a={art} dir={Number(st?.dir ?? 0)} speed={Number(st?.speed ?? 0)} />;
+      case "stepper":
+        return <Stepper a={art} angle={Number(st?.angle ?? 0)} />;
+      case "fan":
+        return <Fan a={art} on={on} />;
+      case "lock":
+        return <Lock a={art} on={on} />;
+      case "heater":
+        return <Heater a={art} on={on} />;
+      case "grow-light":
+        return <GrowLight a={art} on={on} />;
       default:
         return null;
     }

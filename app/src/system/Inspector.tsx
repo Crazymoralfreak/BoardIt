@@ -3,16 +3,29 @@ import { useT } from "../i18n";
 import type {
   Action,
   Binding,
+  Cond,
   Edge,
   LinkKind,
   PartDef,
+  Quantity,
   Rule,
+  Scenario,
+  SimSetup,
   Snapshot,
   System,
   Trigger,
 } from "./api";
 import { LINK_KINDS } from "./api";
 import { nextId, removeNode, turnNode } from "./geometry";
+import {
+  alignNodes,
+  copyNodes,
+  netMembers,
+  netsOf,
+  pasteClip,
+  removeNodes,
+  type Align,
+} from "./edit";
 import type { Selection } from "./Canvas";
 
 export interface I2cHit {
@@ -56,6 +69,70 @@ export function Inspector(p: Props) {
         <p>{t("system.inspector.empty")}</p>
         <p>{t("system.inspector.howWire")}</p>
         <p>{t("system.inspector.howLink")}</p>
+        <p>{t("system.inspector.howSelect")}</p>
+      </div>
+    );
+  }
+
+  if (sel.type === "nodes") {
+    const ids = sel.ids;
+    const align = (how: Align) => p.onChange(alignNodes(p.sys, p.defs, ids, how));
+    const ALIGNS: [Align, string][] = [
+      ["left", "⇤"],
+      ["hcenter", "↔"],
+      ["right", "⇥"],
+      ["top", "⤒"],
+      ["vcenter", "↕"],
+      ["bottom", "⤓"],
+    ];
+    return (
+      <div className="sys-inspector">
+        <h3>{t("system.multi.title", { n: ids.length })}</h3>
+        <p className="small">{ids.map(label).join(", ")}</p>
+        <h4>{t("system.multi.align")}</h4>
+        <div className="row wrap sys-align">
+          {ALIGNS.map(([how, icon]) => (
+            <button
+              key={how}
+              disabled={!p.editable}
+              title={t(`system.multi.${how}`)}
+              aria-label={t(`system.multi.${how}`)}
+              onClick={() => align(how)}
+            >
+              {icon}
+            </button>
+          ))}
+        </div>
+        <div className="row wrap">
+          <button
+            onClick={() =>
+              void navigator.clipboard.writeText(JSON.stringify(copyNodes(p.sys, ids)))
+            }
+          >
+            {t("system.multi.copy")}
+          </button>
+          <button
+            disabled={!p.editable}
+            onClick={() => {
+              const r = pasteClip(p.sys, copyNodes(p.sys, ids), 40, 40, p.defs);
+              p.onChange(r.sys);
+              p.onSelect({ type: "nodes", ids: r.ids });
+            }}
+          >
+            {t("system.multi.duplicate")}
+          </button>
+          <button
+            className="danger"
+            disabled={!p.editable}
+            onClick={() => {
+              p.onChange(removeNodes(p.sys, ids));
+              p.onSelect(null);
+            }}
+          >
+            {t("system.inspector.delete")}
+          </button>
+        </div>
+        <p className="muted small">{t("system.multi.keys")}</p>
       </div>
     );
   }
@@ -69,6 +146,7 @@ export function Inspector(p: Props) {
         <p>
           {label(w.a.node)}.{w.a.pin} ⟷ {label(w.b.node)}.{w.b.pin}
         </p>
+        <NetList sys={p.sys} defs={p.defs} wire={w.id} label={label} />
         <div className="row wrap">
           {WIRE_COLORS.map((c) => (
             <button
@@ -90,16 +168,32 @@ export function Inspector(p: Props) {
             </button>
           ))}
         </div>
-        <button
-          className="danger"
-          disabled={!p.editable}
-          onClick={() => {
-            p.onChange({ ...p.sys, wires: p.sys.wires.filter((x) => x.id !== w.id) });
-            p.onSelect(null);
-          }}
-        >
-          {t("system.inspector.delete")}
-        </button>
+        <p className="muted small">{t("system.bend.howto")}</p>
+        <div className="row wrap">
+          {!!w.points?.length && (
+            <button
+              disabled={!p.editable}
+              onClick={() =>
+                p.onChange({
+                  ...p.sys,
+                  wires: p.sys.wires.map((x) => (x.id === w.id ? { ...x, points: undefined } : x)),
+                })
+              }
+            >
+              {t("system.bend.clear", { n: w.points.length })}
+            </button>
+          )}
+          <button
+            className="danger"
+            disabled={!p.editable}
+            onClick={() => {
+              p.onChange({ ...p.sys, wires: p.sys.wires.filter((x) => x.id !== w.id) });
+              p.onSelect(null);
+            }}
+          >
+            {t("system.inspector.delete")}
+          </button>
+        </div>
       </div>
     );
   }
@@ -261,6 +355,13 @@ export function Inspector(p: Props) {
                     : setProp(q.id, Number(e.target.value))
                 }
               />
+              <ScenarioEdit
+                q={q}
+                value={p.sys.sim?.scenarios?.[n.id]?.[q.id]}
+                disabled={!p.editable}
+                running={!!st}
+                onChange={(sc) => p.onChange(setScenario(p.sys, n.id, q.id, sc))}
+              />
             </label>
           );
         })}
@@ -268,6 +369,29 @@ export function Inspector(p: Props) {
         <button onClick={() => p.onSimInput(n.id, "motion", Number(st.motion) > 0.5 ? 0 : 1)}>
           {Number(st.motion) > 0.5 ? t("system.sim.still") : t("system.sim.motion")}
         </button>
+      )}
+      {def?.sim === "switch" && st && (
+        <button onClick={() => p.onSimInput(n.id, "toggle", 0)}>
+          {st.on ? t("system.sim.open") : t("system.sim.close")}
+        </button>
+      )}
+      {def?.sim === "rfid" && st && (
+        <div className="row wrap">
+          {[
+            ...new Set(
+              p.sys.rules.flatMap((r) =>
+                r.when.kind === "card" && r.when.sensor === n.id ? (r.when.cards ?? []) : [],
+              ),
+            ),
+          ].map((uid) => (
+            <button key={uid} onClick={() => p.onSimInput(n.id, `card:${uid}`, 1)}>
+              {t("system.sim.card", { uid })}
+            </button>
+          ))}
+          <button onClick={() => p.onSimInput(n.id, "card:0BADC0DE", 1)}>
+            {t("system.sim.strangerCard")}
+          </button>
+        </div>
       )}
       {def?.sim === "button" && st && (
         <button
@@ -406,7 +530,26 @@ export function describeRule(
                     .filter(Boolean)
                     .join(" & "),
                 })
-              : t("system.rule.w.message");
+              : w.kind === "card"
+                ? t(w.other ? "system.rule.w.cardOther" : "system.rule.w.card", {
+                    sensor: label(w.sensor),
+                    cards: (w.cards ?? []).join(", ") || "*",
+                  })
+                : t("system.rule.w.message");
+  const cond = (r.if ?? [])
+    .map((c) =>
+      c.kind === "sensor"
+        ? `${label(c.sensor)} ${t(`system.quantity.${c.quantity}`)} ${[
+            c.above != null ? `> ${c.above}` : "",
+            c.below != null ? `< ${c.below}` : "",
+          ]
+            .filter(Boolean)
+            .join(" & ")}`
+        : c.kind === "pin"
+          ? `${c.pin} = ${c.level ? 1 : 0}`
+          : t("system.rule.c.hoursText", { from: c.from, to: c.to }),
+    )
+    .join(", ");
   const then = r.then
     .map((a) => {
       const after =
@@ -426,11 +569,17 @@ export function describeRule(
           );
         case "log":
           return t("system.rule.a.log", { text: a.text });
+        case "pwm":
+          return after + t("system.rule.a.pwm", { pin: a.pin, duty: String(a.duty) });
+        case "pixels":
+          return after + t("system.rule.a.pixels", { target: label(a.target), color: a.color });
+        case "step":
+          return after + t("system.rule.a.step", { target: label(a.target), steps: a.steps });
       }
       return "";
     })
     .join("; ");
-  return `${when} → ${then}`;
+  return cond ? `${when} ${t("system.rule.ifWord")} ${cond} → ${then}` : `${when} → ${then}`;
 }
 
 function Rules(p: Props & { node: string }) {
@@ -438,30 +587,53 @@ function Rules(p: Props & { node: string }) {
   const [editing, setEditing] = useState<Rule | null>(null);
   const rules = p.sys.rules.filter((r) => r.node === p.node);
   const label = (id: string) => p.sys.nodes.find((n) => n.id === id)?.label ?? id;
+  const editor = editing && (
+    <RuleEditor
+      key={editing.id}
+      sys={p.sys}
+      defs={p.defs}
+      rule={editing}
+      onCancel={() => setEditing(null)}
+      onSave={(r) => {
+        const exists = p.sys.rules.some((x) => x.id === r.id);
+        p.onChange({
+          ...p.sys,
+          rules: exists ? p.sys.rules.map((x) => (x.id === r.id ? r : x)) : [...p.sys.rules, r],
+        });
+        setEditing(null);
+      }}
+    />
+  );
   return (
     <>
       <h4>{t("system.rule.title")}</h4>
       <p className="muted small">{t("system.rule.hint")}</p>
       <ul className="sys-rules">
-        {rules.map((r) => (
-          <li key={r.id}>
-            <b>{r.name || r.id}</b>
-            <div className="small">{describeRule(r, label, td)}</div>
-            {p.editable && (
-              <div className="row">
-                <button onClick={() => setEditing(r)}>{t("system.rule.edit")}</button>
-                <button
-                  className="danger"
-                  onClick={() =>
-                    p.onChange({ ...p.sys, rules: p.sys.rules.filter((x) => x.id !== r.id) })
-                  }
-                >
-                  {t("system.inspector.delete")}
-                </button>
-              </div>
-            )}
-          </li>
-        ))}
+        {rules.map((r) =>
+          editing?.id === r.id ? (
+            <li key={r.id} className="editing">
+              {editor}
+            </li>
+          ) : (
+            <li key={r.id}>
+              <b>{r.name || r.id}</b>
+              <div className="small">{describeRule(r, label, td)}</div>
+              {p.editable && (
+                <div className="row">
+                  <button onClick={() => setEditing(r)}>{t("system.rule.edit")}</button>
+                  <button
+                    className="danger"
+                    onClick={() =>
+                      p.onChange({ ...p.sys, rules: p.sys.rules.filter((x) => x.id !== r.id) })
+                    }
+                  >
+                    {t("system.inspector.delete")}
+                  </button>
+                </div>
+              )}
+            </li>
+          ),
+        )}
       </ul>
       {p.editable && !editing && (
         <button
@@ -478,31 +650,33 @@ function Rules(p: Props & { node: string }) {
           + {t("system.rule.add")}
         </button>
       )}
-      {editing && (
-        <RuleEditor
-          sys={p.sys}
-          defs={p.defs}
-          rule={editing}
-          onCancel={() => setEditing(null)}
-          onSave={(r) => {
-            const exists = p.sys.rules.some((x) => x.id === r.id);
-            p.onChange({
-              ...p.sys,
-              rules: exists ? p.sys.rules.map((x) => (x.id === r.id ? r : x)) : [...p.sys.rules, r],
-            });
-            setEditing(null);
-          }}
-        />
-      )}
+      {editing && !rules.some((r) => r.id === editing.id) && editor}
     </>
   );
 }
 
-const TRIGGERS: Trigger["kind"][] = ["start", "pin", "every", "mqtt", "sensor", "message"];
-const ACTIONS: Action["kind"][] = ["set", "toggle", "publish", "send", "value", "log"];
+const TRIGGERS: Trigger["kind"][] = ["start", "pin", "every", "mqtt", "sensor", "message", "card"];
+const ACTIONS: Action["kind"][] = [
+  "set",
+  "toggle",
+  "pwm",
+  "publish",
+  "send",
+  "value",
+  "pixels",
+  "step",
+  "log",
+];
+const CONDS: Cond["kind"][] = ["sensor", "pin", "hours"];
 const EDGES: Edge[] = ["falling", "rising", "change"];
 
-function blankTrigger(kind: Trigger["kind"], pin: string, sensor: string, q: string): Trigger {
+function blankTrigger(
+  kind: Trigger["kind"],
+  pin: string,
+  sensor: string,
+  q: string,
+  reader = "",
+): Trigger {
   switch (kind) {
     case "pin":
       return { kind, pin, edge: "falling" };
@@ -514,12 +688,31 @@ function blankTrigger(kind: Trigger["kind"], pin: string, sensor: string, q: str
       return { kind, sensor, quantity: q, above: 30, below: null };
     case "message":
       return { kind, payload: "" };
+    case "card":
+      return { kind, sensor: reader, cards: [], other: false };
     default:
       return { kind: "start" };
   }
 }
 
-function blankAction(kind: Action["kind"], pin: string, other: string): Action {
+function blankCond(kind: Cond["kind"], pin: string, sensor: string, q: string): Cond {
+  switch (kind) {
+    case "pin":
+      return { kind, pin, level: true };
+    case "hours":
+      return { kind, from: 8, to: 20 };
+    default:
+      return { kind: "sensor", sensor, quantity: q, above: null, below: 30 };
+  }
+}
+
+function blankAction(
+  kind: Action["kind"],
+  pin: string,
+  other: string,
+  strip = "",
+  stepper = "",
+): Action {
   switch (kind) {
     case "set":
       return { kind, pin, level: true, afterMs: 0 };
@@ -531,6 +724,12 @@ function blankAction(kind: Action["kind"], pin: string, other: string): Action {
       return { kind, to: other, payload: "on", afterMs: 0 };
     case "value":
       return { kind, target: other, value: "", afterMs: 0 };
+    case "pwm":
+      return { kind, pin, duty: 50, afterMs: 0 };
+    case "pixels":
+      return { kind, target: strip || other, color: "#ff8800", afterMs: 0 };
+    case "step":
+      return { kind, target: stepper || other, steps: 512, afterMs: 0 };
     default:
       return { kind: "log", text: "" };
   }
@@ -559,6 +758,10 @@ function RuleEditor({
     (defs.get(n.part)?.quantities ?? []).some((q) => q.id !== "motion"),
   );
   const others = sys.nodes.filter((n) => n.id !== r.node);
+  const bySim = (sim: string) => sys.nodes.filter((n) => defs.get(n.part)?.sim === sim);
+  const readers = bySim("rfid");
+  const strips = bySim("pixels");
+  const steppers = bySim("stepper").concat(bySim("driver"));
   const firstPin = pins[0]?.id ?? "";
   const firstSensor = sensors[0]?.id ?? "";
   const qOf = (id: string) =>
@@ -587,6 +790,10 @@ function RuleEditor({
   const setWhen = (when: Trigger) => setR({ ...r, when });
   const setAction = (i: number, a: Action) =>
     setR({ ...r, then: r.then.map((x, j) => (j === i ? a : x)) });
+  const setCond = (i: number, c: Cond) =>
+    setR({ ...r, if: (r.if ?? []).map((x, j) => (j === i ? c : x)) });
+  const newAction = (k: Action["kind"]) =>
+    blankAction(k, firstPin, others[0]?.id ?? "", strips[0]?.id, steppers[0]?.id);
   const after = (a: Action, i: number) =>
     a.kind !== "log" && (
       <label className="inline">
@@ -607,8 +814,8 @@ function RuleEditor({
         {t("system.rule.name")}
         <input value={r.name} onChange={(e) => setR({ ...r, name: e.target.value })} />
       </label>
-      <div className="field">
-        {t("system.rule.when")}
+      <div className="sys-rule-card">
+        <b>{t("system.rule.when")}</b>
         <div className="row wrap">
           <select
             value={w.kind}
@@ -619,15 +826,18 @@ function RuleEditor({
                   firstPin,
                   firstSensor,
                   qOf(firstSensor)[0]?.id ?? "",
+                  readers[0]?.id ?? "",
                 ),
               )
             }
           >
-            {TRIGGERS.map((k) => (
-              <option key={k} value={k}>
-                {td(`system.rule.trigger.${k}`)}
-              </option>
-            ))}
+            {TRIGGERS.filter((k) => k !== "card" || readers.length || w.kind === "card").map(
+              (k) => (
+                <option key={k} value={k}>
+                  {td(`system.rule.trigger.${k}`)}
+                </option>
+              ),
+            )}
           </select>
           {w.kind === "pin" && (
             <>
@@ -707,20 +917,163 @@ function RuleEditor({
               />
             </>
           )}
+          {w.kind === "card" && (
+            <>
+              {nodeSelect(w.sensor, readers, (sensor) => setWhen({ ...w, sensor }))}
+              <input
+                placeholder="UID, UID"
+                value={(w.cards ?? []).join(", ")}
+                onChange={(e) =>
+                  setWhen({
+                    ...w,
+                    cards: e.target.value
+                      .split(",")
+                      .map((x) => x.trim().toUpperCase())
+                      .filter(Boolean),
+                  })
+                }
+              />
+              <select
+                value={w.other ? "1" : "0"}
+                onChange={(e) => setWhen({ ...w, other: e.target.value === "1" })}
+              >
+                <option value="0">{t("system.rule.cardKnown")}</option>
+                <option value="1">{t("system.rule.cardOther")}</option>
+              </select>
+            </>
+          )}
         </div>
       </div>
-      <div className="field">
-        {t("system.rule.then")}
+      <div className="sys-rule-card">
+        <b>{t("system.rule.if")}</b>
+        <span className="muted small">{t("system.rule.ifHint")}</span>
+        {(r.if ?? []).map((c, i) => (
+          <div key={i} className="row wrap sys-action">
+            <select
+              value={c.kind}
+              onChange={(e) =>
+                setCond(
+                  i,
+                  blankCond(
+                    e.target.value as Cond["kind"],
+                    firstPin,
+                    firstSensor,
+                    qOf(firstSensor)[0]?.id ?? "",
+                  ),
+                )
+              }
+            >
+              {CONDS.map((k) => (
+                <option key={k} value={k}>
+                  {td(`system.rule.c.${k}`)}
+                </option>
+              ))}
+            </select>
+            {c.kind === "sensor" && (
+              <>
+                {nodeSelect(c.sensor, sensors, (sensor) =>
+                  setCond(i, { ...c, sensor, quantity: qOf(sensor)[0]?.id ?? "" }),
+                )}
+                <select
+                  value={c.quantity}
+                  onChange={(e) => setCond(i, { ...c, quantity: e.target.value })}
+                >
+                  {qOf(c.sensor).map((q) => (
+                    <option key={q.id} value={q.id}>
+                      {td(`system.quantity.${q.id}`)}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  placeholder=">"
+                  value={c.above ?? ""}
+                  onChange={(e) =>
+                    setCond(i, {
+                      ...c,
+                      above: e.target.value === "" ? null : Number(e.target.value),
+                    })
+                  }
+                />
+                <input
+                  type="number"
+                  placeholder="<"
+                  value={c.below ?? ""}
+                  onChange={(e) =>
+                    setCond(i, {
+                      ...c,
+                      below: e.target.value === "" ? null : Number(e.target.value),
+                    })
+                  }
+                />
+              </>
+            )}
+            {c.kind === "pin" && (
+              <>
+                {pinSelect(c.pin, (pin) => setCond(i, { ...c, pin }))}
+                <select
+                  value={c.level ? "1" : "0"}
+                  onChange={(e) => setCond(i, { ...c, level: e.target.value === "1" })}
+                >
+                  <option value="1">1</option>
+                  <option value="0">0</option>
+                </select>
+              </>
+            )}
+            {c.kind === "hours" && (
+              <>
+                <label className="inline">
+                  {t("system.scenario.from")}
+                  <input
+                    type="number"
+                    min={0}
+                    max={23}
+                    value={c.from}
+                    onChange={(e) => setCond(i, { ...c, from: Number(e.target.value) })}
+                  />
+                </label>
+                <label className="inline">
+                  {t("system.scenario.to")}
+                  <input
+                    type="number"
+                    min={0}
+                    max={24}
+                    value={c.to}
+                    onChange={(e) => setCond(i, { ...c, to: Number(e.target.value) })}
+                  />
+                </label>
+              </>
+            )}
+            <button
+              className="link"
+              aria-label={t("common.delete")}
+              onClick={() => setR({ ...r, if: (r.if ?? []).filter((_, j) => j !== i) })}
+            >
+              ✕
+            </button>
+          </div>
+        ))}
+        <button
+          onClick={() =>
+            setR({
+              ...r,
+              if: [
+                ...(r.if ?? []),
+                blankCond("sensor", firstPin, firstSensor, qOf(firstSensor)[0]?.id ?? ""),
+              ],
+            })
+          }
+        >
+          + {t("system.rule.addCond")}
+        </button>
+      </div>
+      <div className="sys-rule-card">
+        <b>{t("system.rule.then")}</b>
         {r.then.map((a, i) => (
           <div key={i} className="row wrap sys-action">
             <select
               value={a.kind}
-              onChange={(e) =>
-                setAction(
-                  i,
-                  blankAction(e.target.value as Action["kind"], firstPin, others[0]?.id ?? ""),
-                )
-              }
+              onChange={(e) => setAction(i, newAction(e.target.value as Action["kind"]))}
             >
               {ACTIONS.map((k) => (
                 <option key={k} value={k}>
@@ -779,20 +1132,58 @@ function RuleEditor({
                 onChange={(e) => setAction(i, { ...a, text: e.target.value })}
               />
             )}
+            {a.kind === "pwm" && (
+              <>
+                {pinSelect(a.pin, (pin) => setAction(i, { ...a, pin }))}
+                <label className="inline">
+                  %
+                  <input
+                    placeholder="50 / {value}"
+                    value={String(a.duty)}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setAction(i, { ...a, duty: /^\d+(\.\d+)?$/.test(v) ? Number(v) : v });
+                    }}
+                  />
+                </label>
+              </>
+            )}
+            {a.kind === "pixels" && (
+              <>
+                {nodeSelect(a.target, strips.length ? strips : others, (target) =>
+                  setAction(i, { ...a, target }),
+                )}
+                <input
+                  type="color"
+                  value={/^#[0-9a-f]{6}$/i.test(a.color) ? a.color : "#000000"}
+                  onChange={(e) => setAction(i, { ...a, color: e.target.value })}
+                />
+              </>
+            )}
+            {a.kind === "step" && (
+              <>
+                {nodeSelect(a.target, steppers.length ? steppers : others, (target) =>
+                  setAction(i, { ...a, target }),
+                )}
+                <input
+                  type="number"
+                  step={64}
+                  value={a.steps}
+                  onChange={(e) => setAction(i, { ...a, steps: Number(e.target.value) })}
+                />
+              </>
+            )}
             {after(a, i)}
             <button
               className="link"
+              aria-label={t("common.delete")}
               onClick={() => setR({ ...r, then: r.then.filter((_, j) => j !== i) })}
             >
               ✕
             </button>
           </div>
         ))}
-        <button
-          onClick={() =>
-            setR({ ...r, then: [...r.then, blankAction("set", firstPin, others[0]?.id ?? "")] })
-          }
-        >
+        <button onClick={() => setR({ ...r, then: [...r.then, newAction("set")] })}>
           + {t("system.rule.addAction")}
         </button>
       </div>
@@ -803,6 +1194,168 @@ function RuleEditor({
         <button onClick={onCancel}>{t("common.cancel")}</button>
       </div>
       <p className="muted small">{t("system.rule.placeholders")}</p>
+    </div>
+  );
+}
+
+/** What else is on the net of a wire: each part's pins, breadboard holes counted. */
+function NetList({
+  sys,
+  defs,
+  wire,
+  label,
+}: {
+  sys: System;
+  defs: Map<string, PartDef>;
+  wire: string;
+  label: (id: string) => string;
+}) {
+  const { t } = useT();
+  const w = sys.wires.find((x) => x.id === wire);
+  if (!w) return null;
+  const nets = netsOf(sys, defs);
+  const net = nets.get(`${w.a.node}/${w.a.pin}`);
+  if (net === undefined) return null;
+  const { pins } = netMembers(sys, nets, net);
+  const byNode = new Map<string, string[]>();
+  let holes = 0;
+  for (const k of pins) {
+    const [node, pin] = k.split("/");
+    const n = sys.nodes.find((x) => x.id === node);
+    const def = n ? defs.get(n.part) : undefined;
+    const pd = def?.pins.find((x) => x.id === pin);
+    if (pd?.funcs?.includes("HOLE")) {
+      holes++;
+      continue;
+    }
+    // Only pins something is wired to, and the part's own joined pins count once.
+    const wired = sys.wires.some(
+      (x) => (x.a.node === node && x.a.pin === pin) || (x.b.node === node && x.b.pin === pin),
+    );
+    if (!wired) continue;
+    byNode.set(node, [...(byNode.get(node) ?? []), pd?.label ?? pin]);
+  }
+  return (
+    <div className="sys-netlist">
+      <h4>{t("system.net.title")}</h4>
+      <ul>
+        {[...byNode].map(([node, list]) => (
+          <li key={node}>
+            <b>{label(node)}</b> · {list.join(", ")}
+          </li>
+        ))}
+      </ul>
+      {holes > 0 && <p className="muted small">{t("system.net.holes", { n: holes })}</p>}
+    </div>
+  );
+}
+
+/** A system with one sensor quantity following `sc`, or back to the slider when `sc` is null. */
+function setScenario(sys: System, node: string, q: string, sc: Scenario | null): System {
+  const all = { ...(sys.sim?.scenarios ?? {}) };
+  const mine = { ...(all[node] ?? {}) };
+  if (sc) mine[q] = sc;
+  else delete mine[q];
+  if (Object.keys(mine).length) all[node] = mine;
+  else delete all[node];
+  const sim: SimSetup = { ...(sys.sim ?? {}), scenarios: all };
+  if (!Object.keys(all).length) sim.scenarios = undefined;
+  return { ...sys, sim };
+}
+
+const SCENARIO_KINDS = ["line", "day", "steps", "noise"] as const;
+type ScenarioKind = (typeof SCENARIO_KINDS)[number];
+
+/** How a sensor reading changes on its own while emulating: by hand, or one of the shapes. */
+function ScenarioEdit({
+  q,
+  value,
+  disabled,
+  running,
+  onChange,
+}: {
+  q: Quantity;
+  value: Scenario | undefined;
+  disabled: boolean;
+  running: boolean;
+  onChange: (sc: Scenario | null) => void;
+}) {
+  const { t } = useT();
+  // Changed while the emulation runs: it takes the scenario at its start.
+  const [touched, setTouched] = useState(false);
+  const set = (sc: Scenario | null) => {
+    if (running) setTouched(true);
+    onChange(sc);
+  };
+  const kind = value && value.kind !== "points" ? value.kind : "";
+  const from = value && "from" in value ? value.from : q.min;
+  const to = value && "to" in value ? value.to : q.max;
+  const ms = value && "ms" in value ? (value.ms ?? 86_400_000) : 3_600_000;
+  const make = (k: ScenarioKind, f: number, tt: number, m: number): Scenario =>
+    k === "noise"
+      ? { kind: k, from: f, to: tt, ms: m }
+      : { kind: k, from: f, to: tt, ms: k === "day" ? Math.max(m, 60_000) : m };
+  const first = (k: ScenarioKind): Scenario =>
+    k === "noise"
+      ? make(k, (q.min + q.max) / 2, (q.max - q.min) / 20, 60_000)
+      : k === "day"
+        ? make(k, q.min + (q.max - q.min) * 0.3, q.min + (q.max - q.min) * 0.7, 86_400_000)
+        : make(k, from, to, k === "steps" ? 600_000 : 3_600_000);
+  return (
+    <div className="sys-scenario">
+      <select
+        disabled={disabled}
+        value={kind}
+        onChange={(e) => set(e.target.value ? first(e.target.value as ScenarioKind) : null)}
+      >
+        <option value="">{t("system.scenario.manual")}</option>
+        {SCENARIO_KINDS.map((k) => (
+          <option key={k} value={k}>
+            {t(`system.scenario.${k}`)}
+          </option>
+        ))}
+      </select>
+      {kind && (
+        <div className="row wrap">
+          <label>
+            {t(kind === "noise" ? "system.scenario.around" : "system.scenario.from")}
+            <input
+              type="number"
+              disabled={disabled}
+              value={from}
+              onChange={(e) => set(make(kind, Number(e.target.value), to, ms))}
+            />
+          </label>
+          <label>
+            {t(kind === "noise" ? "system.scenario.spread" : "system.scenario.to")}
+            <input
+              type="number"
+              disabled={disabled}
+              value={to}
+              onChange={(e) => set(make(kind, from, Number(e.target.value), ms))}
+            />
+          </label>
+          <label>
+            {t(
+              kind === "line"
+                ? "system.scenario.over"
+                : kind === "day"
+                  ? "system.scenario.period"
+                  : "system.scenario.every",
+            )}
+            <input
+              type="number"
+              min={1}
+              disabled={disabled}
+              value={+(ms / 60_000).toFixed(2)}
+              onChange={(e) =>
+                set(make(kind, from, to, Math.max(1, Number(e.target.value)) * 60_000))
+              }
+            />
+          </label>
+        </div>
+      )}
+      {kind && running && touched && <p className="muted small">{t("system.scenario.restart")}</p>}
     </div>
   );
 }

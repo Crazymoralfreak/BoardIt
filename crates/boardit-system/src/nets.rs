@@ -73,6 +73,21 @@ impl Nets {
                     }
                 }
             }
+            // Rows and rails of a breadboard: every pin of a group is one net.
+            for group in &def.bus {
+                let mut first = None;
+                for pin in group {
+                    let e = End {
+                        node: n.id.clone(),
+                        pin: pin.clone(),
+                    };
+                    let i = add(e, &mut ends);
+                    match first {
+                        Some(f) => internal.push((f, i)),
+                        None => first = Some(i),
+                    }
+                }
+            }
         }
         let mut wired: Vec<(usize, usize)> = Vec::new();
         for w in &sys.wires {
