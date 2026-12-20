@@ -1,6 +1,6 @@
 // "Microcontrollers" on the Boards page: the user's own ESP boards and ESP ports found now.
 // Nothing here opens a port: the list comes from the port list only.
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask } from "../components/dialogs";
 import { useState } from "react";
 
 import { useT } from "../i18n";

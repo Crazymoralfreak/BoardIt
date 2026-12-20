@@ -33,6 +33,11 @@
   its MAC and found again on whatever COM port it gets (by its USB serial number, or the port it
   was last seen on). Rename, forget, "Open" goes to the ESP page; a port can be marked as one of
   your boards by hand. USB-serial adapters that may be anything (CH340, CP210x) sit folded below.
+- An ESP on its own USB changes its COM port when it enters or leaves the bootloader: the ESP
+  page waits for it and follows it, and a saved board keeps both ports. When the chip does not
+  answer, the page shows how to enter the bootloader with BOOT and RST for this kind of board.
+- Questions and messages ("Open COM13?", "Delete…?") are BoardIt's own dialogs instead of the
+  system boxes; reading the chip asks once instead of twice.
 - A System node can be bound to a saved ESP: Deploy all and the live status use the port that
   board is on now.
 - From a test on real boards: the deploy window connects an offline Pi without leaving System,

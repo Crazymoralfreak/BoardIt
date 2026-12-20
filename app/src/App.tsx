@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ask, message, open as openDialog } from "@tauri-apps/plugin-dialog";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { ask, DialogHost, message } from "./components/dialogs";
 import { listen } from "@tauri-apps/api/event";
 import {
   api,
@@ -1148,6 +1149,7 @@ function Main({
           }}
         />
       )}
+      <DialogHost />
     </div>
   );
 }

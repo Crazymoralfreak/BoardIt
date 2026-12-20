@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ask, open as openDialog, save } from "@tauri-apps/plugin-dialog";
+import { open as openDialog, save } from "@tauri-apps/plugin-dialog";
+import { ask } from "../components/dialogs";
 import { api, errorOf } from "../api";
 import { gpioApi } from "../gpio/api";
-import { espApi, type EspPort, type SavedEsp } from "../esp/api";
-import { locate, portOf } from "../esp/saved";
+import { espApi, type EspPort } from "../esp/api";
+import { locate, portOf, reloadSavedEsp, useSavedEsp } from "../esp/saved";
 import { useT } from "../i18n";
 import type { Session } from "../session";
 import {
@@ -123,7 +124,7 @@ export function SystemPage({
   // How VS Code's Remote-SSH reaches each saved board: its SSH alias, or user@host.
   const [sshHosts, setSshHosts] = useState<Map<string, { host: string; home: string }>>(new Map());
   const [espPortList, setEspPortList] = useState<EspPort[]>([]);
-  const [savedEsp, setSavedEsp] = useState<SavedEsp[]>([]);
+  const [savedEsp] = useSavedEsp();
   const espPorts = useMemo(() => espPortList.map((p) => p.name), [espPortList]);
   const located = useMemo(() => locate(savedEsp, espPortList), [savedEsp, espPortList]);
   /** A node bound to a saved ESP uses the port that board is on now. */
@@ -231,10 +232,7 @@ export function SystemPage({
         ),
       );
     });
-    void espApi
-      .saved()
-      .then(setSavedEsp)
-      .catch(() => {});
+    reloadSavedEsp();
     const ports = () =>
       void espApi
         .ports()

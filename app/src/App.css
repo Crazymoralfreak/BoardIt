@@ -4169,3 +4169,84 @@ button.guide-btn:hover {
 .tour-card .muted.small {
   margin-bottom: 4px;
 }
+
+/* Saved ESP boards */
+.esp-rename {
+  font-weight: 600;
+  min-width: 12em;
+}
+.esp-maybe {
+  margin: 4px 0 12px;
+  color: var(--muted);
+  font-size: 0.9em;
+}
+.esp-maybe summary {
+  cursor: pointer;
+}
+.esp-remember {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.esp-remember .row input {
+  flex: 1;
+  min-width: 0;
+}
+.esp-attach {
+  gap: 8px;
+  margin: 0 0 10px;
+}
+.esp-boot-steps {
+  margin: 6px 0;
+  padding-left: 1.3em;
+}
+.esp-boot-steps li {
+  margin: 3px 0;
+}
+.notice details code {
+  display: block;
+  margin-top: 4px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* In-app ask/message dialogs (instead of the system boxes) */
+.app-dialog-backdrop {
+  z-index: 100;
+}
+.modal.app-dialog {
+  width: min(480px, 92vw);
+}
+.app-dialog-body {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  margin-bottom: 16px;
+}
+.app-dialog-body h2 {
+  margin: 0 0 6px;
+}
+.app-dialog-text {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.45;
+}
+.app-dialog-icon {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+.app-dialog-icon.warning {
+  background: color-mix(in srgb, var(--warn) 20%, transparent);
+  color: var(--warn);
+}
+.app-dialog-icon.error {
+  background: color-mix(in srgb, var(--bad) 20%, transparent);
+  color: var(--bad);
+}

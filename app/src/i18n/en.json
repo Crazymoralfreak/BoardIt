@@ -1679,7 +1679,19 @@
       "tasmota": "Tasmota: settings, console and updates are on the device's web page.",
       "arduinoOta": ""
     },
-    "pressRst": "The board is on its own USB port, so it may stay in the bootloader afterwards. If the program did not start, press RST on the board."
+    "pressRst": "The board is on its own USB port, so it may stay in the bootloader afterwards. If the program did not start, press RST on the board.",
+    "boot": {
+      "title": "The board did not answer as a bootloader. Put it into the bootloader by hand:",
+      "step1": "Press and hold BOOT (IO0 on some boards).",
+      "step2usb": "Press and release RST, then release BOOT. The board comes back on another COM port; BoardIt switches to it. Press Read chip again.",
+      "step3usb": "When you are done, press RST: the board goes back to its program and its old port.",
+      "step2uart": "Press and release RST (EN), release BOOT and press Read chip again.",
+      "details": "Details"
+    },
+    "waiting": {
+      "title": "The board left {port}",
+      "text": "Waiting for it on a new port: a board on its own USB changes port when it enters or leaves the bootloader."
+    }
   },
   "system": {
     "title": "System",
@@ -2346,5 +2358,10 @@
     "attachPick": "Pick a board",
     "attach": "That's it",
     "disconnected": "Not connected"
+  },
+  "dialog": {
+    "yes": "Yes",
+    "no": "No",
+    "ok": "OK"
   }
 }

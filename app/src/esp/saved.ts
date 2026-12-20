@@ -66,15 +66,40 @@ export function portOf(
 }
 
 /** Ports and saved boards, refreshed while `visible`. */
+/* One list of saved boards for every page: a change on one shows on the others at once. */
+let shared: SavedEsp[] = [];
+const sharedListeners = new Set<(l: SavedEsp[]) => void>();
+
+/** Replaces the shared list of saved boards (after the backend returned the new one). */
+export function setSavedEsp(list: SavedEsp[]) {
+  shared = list;
+  sharedListeners.forEach((l) => l(list));
+}
+
+/** Reads the saved boards from disk into the shared list. */
+export function reloadSavedEsp() {
+  void espApi
+    .saved()
+    .then(setSavedEsp)
+    .catch(() => {});
+}
+
+/** The shared list of saved boards and its setter. */
+export function useSavedEsp(): [SavedEsp[], (list: SavedEsp[]) => void] {
+  const [list, setList] = useState(shared);
+  useEffect(() => {
+    sharedListeners.add(setList);
+    return () => {
+      sharedListeners.delete(setList);
+    };
+  }, []);
+  return [list, setSavedEsp];
+}
+
 export function useEspBoards(visible: boolean, everyMs = 3000) {
   const [ports, setPorts] = useState<EspPort[]>([]);
-  const [saved, setSaved] = useState<SavedEsp[]>([]);
-  const reloadSaved = useCallback(() => {
-    void espApi
-      .saved()
-      .then(setSaved)
-      .catch(() => {});
-  }, []);
+  const [saved, setSaved] = useSavedEsp();
+  const reloadSaved = useCallback(() => reloadSavedEsp(), []);
   useEffect(() => {
     if (!visible) return;
     reloadSaved();
@@ -95,4 +120,55 @@ export function normalizeMac(mac: string | null | undefined): string | null {
   const hex = (mac ?? "").replace(/[:\-_. ]/g, "");
   if (!/^[0-9a-fA-F]{12}$/.test(hex)) return null;
   return hex.toLowerCase().match(/../g)!.join(":");
+}
+
+/** A port the page was on that has just gone away. */
+export interface LostPort {
+  port: string;
+  at: number;
+  /** The saved board that was on it, if any. */
+  board?: string;
+}
+
+/** How long the page waits for a board that left its port to show up on a new one. */
+export const FOLLOW_WAIT_MS = 15_000;
+
+/**
+ * Which port the ESP page shows after a new list of ports. A board on its own USB
+ * changes its port when it enters or leaves the bootloader (BOOT+RST), and the old
+ * port often vanishes a poll before the new one appears: the page waits for it rather
+ * than jumping to an unrelated port, then follows it (`hop`).
+ */
+export function followPort(
+  s: {
+    cur: string;
+    seen: string[];
+    lost: LostPort | null;
+    boardOf: (port: string) => string | undefined;
+  },
+  ports: EspPort[],
+  now: number,
+): {
+  port: string;
+  lost: LostPort | null;
+  hop: { from: string; to: string; board?: string } | null;
+} {
+  if (s.cur && ports.some((p) => p.name === s.cur)) return { port: s.cur, lost: null, hop: null };
+  const lost: LostPort | null = !s.cur
+    ? null
+    : s.lost?.port === s.cur
+      ? s.lost
+      : { port: s.cur, at: now, board: s.boardOf(s.cur) };
+  const esp = ports.filter((p) => p.adapter === "espressifUsb");
+  // Before the first list every port looks new: that is no move.
+  const fresh = s.seen.length ? esp.find((p) => !s.seen.includes(p.name)) : undefined;
+  if (lost && fresh)
+    return {
+      port: fresh.name,
+      lost: null,
+      hop: { from: lost.port, to: fresh.name, board: lost.board },
+    };
+  if (lost && s.seen.length && now - lost.at < FOLLOW_WAIT_MS)
+    return { port: s.cur, lost, hop: null };
+  return { port: (esp[0] ?? ports[0])?.name ?? "", lost: null, hop: null };
 }

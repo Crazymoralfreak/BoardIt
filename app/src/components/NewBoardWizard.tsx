@@ -12,6 +12,7 @@ import {
   type PhaseProgress,
 } from "../api";
 import { useT, type TKey } from "../i18n";
+import { ask } from "./dialogs";
 
 type Mode = "flash" | "existing";
 type Step = "source" | "settings" | "work" | "wait" | "done";
@@ -194,14 +195,15 @@ export function NewBoardWizard({
     refreshSources();
   };
 
-  const confirmFlash = () => {
+  const confirmFlash = async () => {
     if (!disk) return;
-    const sure = window.confirm(
+    const sure = await ask(
       t("wizard.eraseAsk", {
         name: disk.name,
         size: formatBytes(disk.size),
         where: disk.mounts.join(" ") || disk.device,
       }),
+      { kind: "warning" },
     );
     if (sure) setStep("settings");
   };
@@ -304,7 +306,11 @@ export function NewBoardWizard({
                 ))}
                 <div className="row end">
                   <button onClick={refreshSources}>{t("common.refresh")}</button>
-                  <button className="danger" disabled={!disk || !image} onClick={confirmFlash}>
+                  <button
+                    className="danger"
+                    disabled={!disk || !image}
+                    onClick={() => void confirmFlash()}
+                  >
                     {t("common.next")}
                   </button>
                 </div>

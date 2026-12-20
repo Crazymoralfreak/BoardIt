@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { EspPort, SavedEsp } from "./api";
-import { distinctiveSerial, locate, portOf } from "./saved";
+import { distinctiveSerial, FOLLOW_WAIT_MS, followPort, locate, portOf } from "./saved";
 
 const port = (name: string, serial: string | null = null): EspPort => ({
   name,
@@ -61,5 +61,52 @@ describe("saved ESP boards", () => {
     expect(portOf({ port: "COM5", board: "a" }, l, names)).toEqual({ port: "COM9", online: true });
     expect(portOf({ port: "COM5", board: "x" }, l, names)).toEqual({ port: "COM5", online: false });
     expect(portOf({ port: "COM9" }, l, names)).toEqual({ port: "COM9", online: true });
+  });
+});
+
+describe("followPort", () => {
+  const port = (name: string, adapter: EspPort["adapter"] = "espressifUsb"): EspPort =>
+    ({ name, adapter, certain: adapter === "espressifUsb" }) as EspPort;
+  const none = () => undefined;
+
+  it("stays on a port that is still there", () => {
+    const r = followPort(
+      { cur: "COM13", seen: ["COM13"], lost: null, boardOf: none },
+      [port("COM13")],
+      0,
+    );
+    expect(r).toEqual({ port: "COM13", lost: null, hop: null });
+  });
+
+  it("waits when the port vanishes a poll before the new one appears, then follows", () => {
+    const s0 = { cur: "COM13", seen: ["COM13", "COM14"], lost: null, boardOf: () => "aa" };
+    const gone = followPort(s0, [port("COM14", "ch34x")], 1000);
+    expect(gone.port).toBe("COM13");
+    expect(gone.lost).toEqual({ port: "COM13", at: 1000, board: "aa" });
+    const back = followPort(
+      { cur: "COM13", seen: ["COM14"], lost: gone.lost, boardOf: none },
+      [port("COM14", "ch34x"), port("COM18")],
+      4000,
+    );
+    expect(back).toEqual({
+      port: "COM18",
+      lost: null,
+      hop: { from: "COM13", to: "COM18", board: "aa" },
+    });
+  });
+
+  it("gives up waiting after a while and picks an ESP port", () => {
+    const lost = { port: "COM13", at: 0 };
+    const r = followPort(
+      { cur: "COM13", seen: ["COM14"], lost, boardOf: none },
+      [port("COM14", "ch34x")],
+      FOLLOW_WAIT_MS + 1,
+    );
+    expect(r).toEqual({ port: "COM14", lost: null, hop: null });
+  });
+
+  it("the first list is no move", () => {
+    const r = followPort({ cur: "COM9", seen: [], lost: null, boardOf: none }, [port("COM13")], 0);
+    expect(r).toEqual({ port: "COM13", lost: null, hop: null });
   });
 });

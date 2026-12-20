@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ask, open, save } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { ask } from "./dialogs";
 import { TextFileEditor } from "./TextFileEditor";
 import { downloadDir, join as joinLocal } from "@tauri-apps/api/path";
 import { api, errorOf, formatBytes, type FileEntry } from "../api";

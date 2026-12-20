@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ask, open as openDialog, save } from "@tauri-apps/plugin-dialog";
+import { open as openDialog, save } from "@tauri-apps/plugin-dialog";
+import { ask } from "../components/dialogs";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -22,7 +23,15 @@ import {
   type Project,
   type SavedEsp,
 } from "./api";
-import { locate, normalizeMac } from "./saved";
+import {
+  followPort,
+  locate,
+  normalizeMac,
+  reloadSavedEsp,
+  setSavedEsp,
+  useSavedEsp,
+  type LostPort,
+} from "./saved";
 
 type Tab = "monitor" | "firmware" | "files" | "gpio" | "build";
 const TABS: Tab[] = ["monitor", "firmware", "files", "gpio", "build"];
@@ -49,15 +58,11 @@ export function EspPage({
   const [tab, setTab] = useState<Tab>("monitor");
   const [chip, setChip] = useState<EspChip | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<SavedEsp[]>([]);
+  const [saved, setSaved] = useSavedEsp();
   const located = locate(saved, ports ?? []);
 
   useEffect(() => {
-    if (visible)
-      void espApi
-        .saved()
-        .then(setSaved)
-        .catch(() => {});
+    if (visible) reloadSavedEsp();
   }, [visible]);
 
   const [opened, setOpened] = useState<number | null>(null);
@@ -68,12 +73,63 @@ export function EspPage({
     setPort(open.port);
   }
 
+  const seen = useRef<string[]>([]);
+  const portRef = useRef(port);
+  const locatedRef = useRef(located);
+  /** The last time the page followed a board to a new port: from where to where. */
+  const hop = useRef<{ from: string; to: string } | null>(null);
+  useEffect(() => {
+    portRef.current = port;
+    locatedRef.current = located;
+  });
+  const attach = useCallback((id: string, port: string) => {
+    void espApi
+      .editSaved(id, { kind: "attachPort", port })
+      .then(setSavedEsp)
+      .catch(() => {});
+  }, []);
+  const lost = useRef<LostPort | null>(null);
+  const [waiting, setWaiting] = useState<string | null>(null);
+  /** The last chip read; it follows the board when the board changes port. */
+  const [chipInfo, setChipInfo] = useState<{ port: string; info: ChipInfo } | null>(null);
+  /** Counts the moves: the Flash tab starts clean after one (old hints no longer apply). */
+  const [hops, setHops] = useState(0);
   const refresh = useCallback(() => {
     void espApi.ports().then((p) => {
+      const r = followPort(
+        {
+          cur: portRef.current,
+          seen: seen.current,
+          lost: lost.current,
+          boardOf: (name) => locatedRef.current.byPort.get(name)?.board.id,
+        },
+        p,
+        Date.now(),
+      );
+      seen.current = p.map((x) => x.name);
+      lost.current = r.lost;
+      setWaiting(r.lost?.port ?? null);
       setPorts(p);
-      setPort((cur) => (cur && p.some((x) => x.name === cur) ? cur : (p[0]?.name ?? "")));
+      setPort(r.port);
+      if (r.hop) {
+        const h = r.hop;
+        hop.current = h;
+        setHops((n) => n + 1);
+        setChipInfo((c) => (c && c.port === h.from ? { ...c, port: h.to } : c));
+        // A saved board keeps both of its ports (its program's and its bootloader's).
+        const mine = r.hop.board;
+        if (mine) attach(mine, r.hop.to);
+      }
     });
-  }, []);
+  }, [attach]);
+  /** Saving a board right after following it also keeps the port it came from. */
+  const onSaved = (list: SavedEsp[]) => {
+    setSaved(list);
+    const h = hop.current;
+    if (!h) return;
+    const b = list.find((x) => x.ports[0] === h.to);
+    if (b && !b.ports.includes(h.from)) attach(b.id, h.from);
+  };
 
   useEffect(() => {
     if (!visible) return;
@@ -94,10 +150,10 @@ export function EspPage({
   };
 
   /** Opening the port can restart the board: ask once per port. */
-  const consent = async (p: string) => {
+  const consent: Consent = async (p, what) => {
     if (agreed.has(p)) return true;
-    const ok = await ask(t("esp.openWarn", { port: p }), {
-      title: t("esp.title"),
+    const ok = await ask(what?.text ?? t("esp.openWarn", { port: p }), {
+      title: what?.title ?? t("esp.title"),
       kind: "warning",
     });
     if (ok) agreed.add(p);
@@ -164,6 +220,13 @@ export function EspPage({
         )}
         {device ? (
           <NetCard device={device} />
+        ) : ports === null ? (
+          <p className="muted">{t("common.loading")}</p>
+        ) : waiting && !current ? (
+          <div className="sys-card">
+            <h3>{t("esp.waiting.title", { port: waiting })}</h3>
+            <p className="muted">{t("esp.waiting.text")}</p>
+          </div>
         ) : !current ? (
           <div className="sys-card">
             <h3>{t("esp.title")}</h3>
@@ -197,9 +260,12 @@ export function EspPage({
             </div>
             {tab === "firmware" && (
               <Firmware
+                key={hops}
                 port={current.name}
+                info={chipInfo?.port === current.name ? chipInfo.info : null}
+                onInfo={(info) => setChipInfo({ port: current.name, info })}
                 saved={saved}
-                onSaved={setSaved}
+                onSaved={onSaved}
                 nativeUsb={current.adapter === "espressifUsb"}
                 consent={consent}
                 onChip={setChip}
@@ -217,7 +283,11 @@ export function EspPage({
   );
 }
 
-type Consent = (port: string) => Promise<boolean>;
+/**
+ * Asks once per port before opening it (an open resets most boards). `what` replaces the
+ * question for an action that says more precisely what will happen.
+ */
+type Consent = (port: string, what?: { text: string; title: string }) => Promise<boolean>;
 
 function Monitor({ port, consent }: { port: string; consent: Consent }) {
   const { t } = useT();
@@ -426,6 +496,8 @@ function AttachRow(p: { port: string; saved: SavedEsp[]; onSaved: (list: SavedEs
 
 function Firmware({
   port,
+  info,
+  onInfo: setInfo,
   saved,
   onSaved,
   nativeUsb,
@@ -433,6 +505,8 @@ function Firmware({
   onChip,
 }: {
   port: string;
+  info: ChipInfo | null;
+  onInfo: (info: ChipInfo) => void;
   saved: SavedEsp[];
   onSaved: (list: SavedEsp[]) => void;
   /** The chip's own USB port: its reset does not always start the program again. */
@@ -441,7 +515,6 @@ function Firmware({
   onChip: (c: EspChip) => void;
 }) {
   const { t } = useT();
-  const [info, setInfo] = useState<ChipInfo | null>(null);
   const [file, setFile] = useState<string | null>(null);
   const [img, setImg] = useState<{ size: number; chip: EspChip | null } | null>(null);
   const [addr, setAddr] = useState("0x10000");
@@ -469,8 +542,9 @@ function Firmware({
     run(
       t("esp.chipRead"),
       async () => {
-        if (!(await consent(port))) return;
-        if (!(await ask(t("esp.bootWarn"), { kind: "warning", title: t("esp.chipRead") }))) return;
+        // One question: the open and the reset into the bootloader are the same step here.
+        const what = { text: t("esp.bootWarn"), title: t("esp.chipRead") };
+        if (!(await consent(port, what))) return;
         const i = await espApi.chip(port);
         setInfo(i);
         onChip(i.chip);
@@ -589,7 +663,7 @@ function Firmware({
         {info && normalizeMac(info.mac) && (
           <RememberRow info={info} port={port} saved={saved} onSaved={onSaved} />
         )}
-        {msg?.chip && <div className={`notice ${msg.ok ? "ok" : "error"}`}>{msg.text}</div>}
+        {msg?.chip && <ChipMessage msg={msg} nativeUsb={nativeUsb} />}
         {pressRst === "chip" && <p className="notice small">{t("esp.pressRst")}</p>}
       </div>
 
@@ -1272,6 +1346,33 @@ function NetCard({ device }: { device: NetDevice }) {
           <p className="small">{t(`esp.netAbout.${device.kind}`)}</p>
         </div>
       )}
+    </div>
+  );
+}
+
+/** A chip read that found no bootloader says how to enter it on this kind of board. */
+function ChipMessage({
+  msg,
+  nativeUsb,
+}: {
+  msg: { ok: boolean; text: string };
+  nativeUsb: boolean;
+}) {
+  const { t } = useT();
+  const noBoot = !msg.ok && msg.text.startsWith("ESP не отвечает загрузчиком");
+  if (!noBoot) return <div className={`notice ${msg.ok ? "ok" : "error"}`}>{msg.text}</div>;
+  return (
+    <div className="notice error">
+      <b>{t("esp.boot.title")}</b>
+      <ol className="esp-boot-steps">
+        <li>{t("esp.boot.step1")}</li>
+        <li>{nativeUsb ? t("esp.boot.step2usb") : t("esp.boot.step2uart")}</li>
+        {nativeUsb && <li>{t("esp.boot.step3usb")}</li>}
+      </ol>
+      <details>
+        <summary>{t("esp.boot.details")}</summary>
+        <code className="small">{msg.text}</code>
+      </details>
     </div>
   );
 }
