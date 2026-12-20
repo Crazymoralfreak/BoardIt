@@ -493,6 +493,24 @@ fn esp_ports() -> Vec<boardit_esp::ports::EspPort> {
     esp::list_ports()
 }
 #[tauri::command]
+fn esp_saved() -> UiResult<Vec<boardit_esp::saved::SavedEsp>> {
+    esp::saved_list()
+}
+#[tauri::command]
+fn esp_saved_remember(
+    mac: String,
+    name: String,
+    chip: boardit_core::board::EspChip,
+    flash_bytes: u32,
+    port: String,
+) -> UiResult<Vec<boardit_esp::saved::SavedEsp>> {
+    esp::saved_remember(&mac, &name, chip, flash_bytes, &port)
+}
+#[tauri::command]
+fn esp_saved_edit(id: String, edit: esp::SavedEdit) -> UiResult<Vec<boardit_esp::saved::SavedEsp>> {
+    esp::saved_edit(&id, edit)
+}
+#[tauri::command]
 async fn esp_net(wait_ms: u64) -> UiResult<Vec<boardit_esp::net::NetDevice>> {
     esp::browse(wait_ms).await
 }
@@ -1482,6 +1500,9 @@ pub fn run() {
             system::system_sim_vcd,
             system::system_sim_stop,
             esp_ports,
+            esp_saved,
+            esp_saved_remember,
+            esp_saved_edit,
             esp_net,
             esp_open,
             esp_send,

@@ -2320,5 +2320,31 @@
       "title": "To the real board",
       "text": "Bind the node to a board in the inspector and press \"Deploy all\": BoardIt checks the board, uploads the program and starts it. The \"?\" next to it explains each step."
     }
+  },
+  "espBoards": {
+    "title": "Microcontrollers ({count})",
+    "empty": "Plug an ESP in over USB and it shows up here. No port is opened until you open the board.",
+    "onPort": "USB · {port}",
+    "probablyOn": "probably {port}",
+    "lastOn": "last on {port}",
+    "connected": "Connected",
+    "open": "Open",
+    "plugIn": "Plug the board in over USB",
+    "rename": "Rename",
+    "forget": "Forget the board",
+    "forgetAsk": "Forget “{name}”? Nothing changes on the board; system nodes stay bound to its last port.",
+    "newEsp": "ESP on {port}",
+    "newHint": "Not saved yet: open it and press Read chip on the Flash tab.",
+    "serialPort": "USB serial port",
+    "maybe": "USB serial ports ({count}): {ports} — maybe an ESP or an Arduino",
+    "isMine": "This is your board “{name}”: the port is saved.",
+    "rememberHint": "Save the board: BoardIt finds it on any port and lists it on the Boards page.",
+    "name": "Board name",
+    "namePlaceholder": "For example, Greenhouse",
+    "remember": "Save",
+    "attachHint": "Is this one of your boards?",
+    "attachPick": "Pick a board",
+    "attach": "That's it",
+    "disconnected": "Not connected"
   }
 }

@@ -9,7 +9,8 @@
 //! * [`net`] — ESPHome, Arduino OTA and Tasmota devices found over mDNS;
 //! * [`ota`] — Arduino OTA (the `espota` protocol);
 //! * [`build`] — Arduino CLI and PlatformIO projects on this computer;
-//! * [`webrepl`] — MicroPython WebREPL: a file over the network and a restart.
+//! * [`webrepl`] — MicroPython WebREPL: a file over the network and a restart;
+//! * [`saved`] — the user's own ESP boards, remembered by MAC.
 //!
 //! Opening an ESP's serial port can reset it (the DTR and RTS lines are wired to its
 //! reset and boot pins on most boards), so callers ask the user first.
@@ -23,4 +24,5 @@ pub mod panic;
 pub mod pins;
 pub mod ports;
 pub mod repl;
+pub mod saved;
 pub mod webrepl;

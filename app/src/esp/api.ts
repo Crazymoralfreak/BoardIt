@@ -19,9 +19,28 @@ export interface EspPort {
   vid: number | null;
   pid: number | null;
   product: string | null;
+  /** The USB serial number: the MAC on an ESP's own USB, often missing or a placeholder. */
+  serial: string | null;
   adapter: "espressifUsb" | "cp210x" | "ch34x" | "ftdi" | "raspberryPi" | "other";
   certain: boolean;
 }
+/** An ESP the user keeps: remembered by MAC (`id`), found again on any port. */
+export interface SavedEsp {
+  id: string;
+  name: string;
+  chip: EspChip;
+  flashBytes: number;
+  usbSerials: string[];
+  /** Port names it was seen on, newest first. */
+  ports: string[];
+  hosts: string[];
+  addedMs: number;
+}
+export type SavedEdit =
+  | { kind: "rename"; name: string }
+  | { kind: "attachPort"; port: string }
+  | { kind: "addHost"; host: string }
+  | { kind: "forget" };
 export interface NetDevice {
   name: string;
   host: string;
@@ -93,6 +112,13 @@ function channel<T>(on: (v: T) => void): Channel<T> {
 
 export const espApi = {
   ports: () => invoke<EspPort[]>("esp_ports"),
+  saved: () => invoke<SavedEsp[]>("esp_saved"),
+  remember: (
+    info: { mac: string; chip: EspChip; flashBytes: number },
+    name: string,
+    port: string,
+  ) => invoke<SavedEsp[]>("esp_saved_remember", { ...info, name, port }),
+  editSaved: (id: string, edit: SavedEdit) => invoke<SavedEsp[]>("esp_saved_edit", { id, edit }),
   net: (waitMs = 2500) => invoke<NetDevice[]>("esp_net", { waitMs }),
   open: (port: string, baud: number, on: (e: SerialEvent) => void) =>
     invoke<void>("esp_open", { port, baud, onEvent: channel(on) }),

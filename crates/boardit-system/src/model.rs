@@ -187,6 +187,9 @@ pub enum Binding {
     /// A microcontroller on a serial port of this computer (ESP32, Pico, Arduino Uno).
     EspPort {
         port: String,
+        /// A saved ESP (its MAC): the port is the one that board is on now.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        board: Option<String>,
     },
     /// An ESP in the local network: OTA for sketches, WebREPL for MicroPython.
     EspNet {

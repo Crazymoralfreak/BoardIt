@@ -28,6 +28,8 @@ pub struct EspPort {
     pub vid: Option<u16>,
     pub pid: Option<u16>,
     pub product: Option<String>,
+    /// The USB serial number: the MAC on an ESP's own USB, often missing or a placeholder.
+    pub serial: Option<String>,
     pub adapter: Adapter,
     /// An ESP for sure (its own USB) rather than a USB-serial chip that may carry anything.
     pub certain: bool,
@@ -61,6 +63,7 @@ pub fn list() -> Vec<EspPort> {
                     vid: Some(u.vid),
                     pid: Some(u.pid),
                     product: u.product.or(u.manufacturer),
+                    serial: u.serial_number,
                     certain: adapter == Adapter::EspressifUsb,
                     adapter,
                 })

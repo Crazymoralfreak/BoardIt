@@ -9,7 +9,8 @@ export interface End {
 }
 export type Binding =
   | { kind: "profile"; id: string }
-  | { kind: "espPort"; port: string }
+  /** `board`: a saved ESP (its MAC); the port is the one it is on now. */
+  | { kind: "espPort"; port: string; board?: string }
   | { kind: "espNet"; host: string; port?: number };
 export interface SysNode {
   id: string;

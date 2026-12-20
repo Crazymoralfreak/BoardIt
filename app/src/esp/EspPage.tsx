@@ -20,7 +20,9 @@ import {
   type NetDevice,
   type Problem,
   type Project,
+  type SavedEsp,
 } from "./api";
+import { locate, normalizeMac } from "./saved";
 
 type Tab = "monitor" | "firmware" | "files" | "gpio" | "build";
 const TABS: Tab[] = ["monitor", "firmware", "files", "gpio", "build"];
@@ -30,7 +32,14 @@ const BAUDS = [115200, 9600, 57600, 74880, 230400, 460800, 921600];
 const agreed = new Set<string>();
 
 /** ESP boards on this computer's USB and on the network. */
-export function EspPage({ visible }: { visible: boolean }) {
+export function EspPage({
+  visible,
+  open,
+}: {
+  visible: boolean;
+  /** A port the Boards page asked to show (`n` changes on every request). */
+  open?: { port: string; n: number } | null;
+}) {
   const { t } = useT();
   const [ports, setPorts] = useState<EspPort[] | null>(null);
   const [port, setPort] = useState("");
@@ -40,6 +49,24 @@ export function EspPage({ visible }: { visible: boolean }) {
   const [tab, setTab] = useState<Tab>("monitor");
   const [chip, setChip] = useState<EspChip | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<SavedEsp[]>([]);
+  const located = locate(saved, ports ?? []);
+
+  useEffect(() => {
+    if (visible)
+      void espApi
+        .saved()
+        .then(setSaved)
+        .catch(() => {});
+  }, [visible]);
+
+  const [opened, setOpened] = useState<number | null>(null);
+  if (open && open.n !== opened) {
+    setOpened(open.n);
+    setDevice(null);
+    setChip(null);
+    setPort(open.port);
+  }
 
   const refresh = useCallback(() => {
     void espApi.ports().then((p) => {
@@ -99,8 +126,9 @@ export function EspPage({ visible }: { visible: boolean }) {
               setPort(p.name);
             }}
           >
-            <b>{p.name}</b>
+            <b>{located.byPort.get(p.name)?.board.name ?? p.name}</b>
             <span className="muted small">
+              {located.byPort.has(p.name) ? `${p.name} · ` : ""}
               {p.certain ? t("esp.nativeUsb") : t(`esp.adapter.${p.adapter}`)}
               {p.product ? ` · ${p.product}` : ""}
             </span>
@@ -146,7 +174,10 @@ export function EspPage({ visible }: { visible: boolean }) {
           <>
             <div className="row">
               <h2 className="grow">
-                {current.name}
+                {located.byPort.get(current.name)?.board.name ?? current.name}
+                {located.byPort.has(current.name) && (
+                  <span className="muted"> · {current.name}</span>
+                )}
                 {chip && <span className="muted"> · {CHIP_LABEL[chip]}</span>}
               </h2>
               <div className="seg">
@@ -157,6 +188,9 @@ export function EspPage({ visible }: { visible: boolean }) {
                 ))}
               </div>
             </div>
+            {!located.byPort.has(current.name) && (
+              <AttachRow port={current.name} saved={saved} onSaved={setSaved} />
+            )}
             {/* The monitor stays mounted so its link and log survive tab switches. */}
             <div style={{ display: tab === "monitor" ? "contents" : "none" }}>
               <Monitor key={current.name} port={current.name} consent={consent} />
@@ -164,6 +198,8 @@ export function EspPage({ visible }: { visible: boolean }) {
             {tab === "firmware" && (
               <Firmware
                 port={current.name}
+                saved={saved}
+                onSaved={setSaved}
                 nativeUsb={current.adapter === "espressifUsb"}
                 consent={consent}
                 onChip={setChip}
@@ -311,13 +347,94 @@ async function boardApiWrite(path: string, text: string) {
   await api.localWrite(path, new TextEncoder().encode(text));
 }
 
+/** After the chip was read: keep the board as one of "my boards", or say which one it is. */
+function RememberRow(p: {
+  info: ChipInfo;
+  port: string;
+  saved: SavedEsp[];
+  onSaved: (list: SavedEsp[]) => void;
+}) {
+  const { t } = useT();
+  const id = normalizeMac(p.info.mac);
+  const mine = p.saved.find((b) => b.id === id);
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  if (mine) return <p className="ok-text small">{t("espBoards.isMine", { name: mine.name })}</p>;
+  const keep = async () => {
+    try {
+      p.onSaved(
+        await espApi.remember(
+          { mac: p.info.mac!, chip: p.info.chip, flashBytes: p.info.flashBytes },
+          name.trim() || `${CHIP_LABEL[p.info.chip]} ${p.info.mac!.slice(-5)}`,
+          p.port,
+        ),
+      );
+    } catch (e) {
+      setError(errorOf(e).message);
+    }
+  };
+  return (
+    <div className="esp-remember">
+      <p className="small">{t("espBoards.rememberHint")}</p>
+      <div className="row">
+        <input
+          value={name}
+          placeholder={t("espBoards.namePlaceholder")}
+          aria-label={t("espBoards.name")}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && void keep()}
+        />
+        <button className="primary" onClick={() => void keep()}>
+          {t("espBoards.remember")}
+        </button>
+      </div>
+      {error && <p className="error-text small">{error}</p>}
+    </div>
+  );
+}
+
+/** A port no saved board is known on: the user can say which board it is. */
+function AttachRow(p: { port: string; saved: SavedEsp[]; onSaved: (list: SavedEsp[]) => void }) {
+  const { t } = useT();
+  const [pick, setPick] = useState("");
+  if (!p.saved.length) return null;
+  return (
+    <div className="row wrap esp-attach">
+      <span className="muted small">{t("espBoards.attachHint")}</span>
+      <select value={pick} onChange={(e) => setPick(e.target.value)}>
+        <option value="">{t("espBoards.attachPick")}</option>
+        {p.saved.map((b) => (
+          <option key={b.id} value={b.id}>
+            {b.name}
+          </option>
+        ))}
+      </select>
+      <button
+        disabled={!pick}
+        onClick={() =>
+          void espApi
+            .editSaved(pick, { kind: "attachPort", port: p.port })
+            .then(p.onSaved)
+            .catch(() => {})
+        }
+      >
+        {t("espBoards.attach")}
+      </button>
+    </div>
+  );
+}
+
 function Firmware({
   port,
+  saved,
+  onSaved,
   nativeUsb,
   consent,
   onChip,
 }: {
   port: string;
+  saved: SavedEsp[];
+  onSaved: (list: SavedEsp[]) => void;
   /** The chip's own USB port: its reset does not always start the program again. */
   nativeUsb: boolean;
   consent: Consent;
@@ -357,6 +474,16 @@ function Firmware({
         const i = await espApi.chip(port);
         setInfo(i);
         onChip(i.chip);
+        // A saved board learns its new port and USB serial number on its own.
+        const id = normalizeMac(i.mac);
+        if (id && saved.some((b) => b.id === id))
+          onSaved(
+            await espApi.remember(
+              { mac: i.mac!, chip: i.chip, flashBytes: i.flashBytes },
+              "",
+              port,
+            ),
+          );
         setPressRst(nativeUsb ? "chip" : null);
       },
       true,
@@ -459,6 +586,9 @@ function Firmware({
             {t("esp.chipRead")}
           </button>
         </div>
+        {info && normalizeMac(info.mac) && (
+          <RememberRow info={info} port={port} saved={saved} onSaved={onSaved} />
+        )}
         {msg?.chip && <div className={`notice ${msg.ok ? "ok" : "error"}`}>{msg.text}</div>}
         {pressRst === "chip" && <p className="notice small">{t("esp.pressRst")}</p>}
       </div>

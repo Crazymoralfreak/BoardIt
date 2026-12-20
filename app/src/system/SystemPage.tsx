@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ask, open as openDialog, save } from "@tauri-apps/plugin-dialog";
 import { api, errorOf } from "../api";
 import { gpioApi } from "../gpio/api";
-import { espApi } from "../esp/api";
+import { espApi, type EspPort, type SavedEsp } from "../esp/api";
+import { locate, portOf } from "../esp/saved";
 import { useT } from "../i18n";
 import type { Session } from "../session";
 import {
@@ -10,6 +11,7 @@ import {
   LINK_KINDS,
   systemApi,
   type BomLine,
+  type Binding,
   type End,
   type Deploy,
   type Deployed,
@@ -120,7 +122,13 @@ export function SystemPage({
   const [profiles, setProfiles] = useState<{ id: string; name: string }[]>([]);
   // How VS Code's Remote-SSH reaches each saved board: its SSH alias, or user@host.
   const [sshHosts, setSshHosts] = useState<Map<string, { host: string; home: string }>>(new Map());
-  const [espPorts, setEspPorts] = useState<string[]>([]);
+  const [espPortList, setEspPortList] = useState<EspPort[]>([]);
+  const [savedEsp, setSavedEsp] = useState<SavedEsp[]>([]);
+  const espPorts = useMemo(() => espPortList.map((p) => p.name), [espPortList]);
+  const located = useMemo(() => locate(savedEsp, espPortList), [savedEsp, espPortList]);
+  /** A node bound to a saved ESP uses the port that board is on now. */
+  const resolveBinding = (b: Binding | undefined): Binding | undefined =>
+    b?.kind === "espPort" && b.board ? { ...b, port: portOf(b, located, espPorts).port } : b;
   const [live, setLive] = useState<Map<string, Live>>(new Map());
   const [scan, setScan] = useState<{ node: string; hits: I2cHit[] } | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -223,7 +231,15 @@ export function SystemPage({
         ),
       );
     });
-    const ports = () => void espApi.ports().then((ps) => setEspPorts(ps.map((p) => p.name)));
+    void espApi
+      .saved()
+      .then(setSavedEsp)
+      .catch(() => {});
+    const ports = () =>
+      void espApi
+        .ports()
+        .then(setEspPortList)
+        .catch(() => {});
     ports();
     const timer = window.setInterval(ports, 5000);
     return () => window.clearInterval(timer);
@@ -675,7 +691,8 @@ export function SystemPage({
       const next = new Map<string, Live>();
       for (const n of bound) {
         if (n.binding?.kind === "espPort") {
-          next.set(n.id, { online: espPorts.includes(n.binding.port), title: n.binding.port });
+          const at = portOf(n.binding, located, espPorts);
+          next.set(n.id, { online: at.online, title: at.port });
           continue;
         }
         // A board on Wi-Fi is only reached when deploying: no live state for it.
@@ -729,7 +746,7 @@ export function SystemPage({
       stop = true;
       window.clearInterval(timer);
     };
-  }, [visible, sys, simId, sessionFor, espPorts, scan, defs]);
+  }, [visible, sys, simId, sessionFor, espPorts, located, scan, defs]);
 
   const scanI2c = async (node: string) => {
     const n = sys?.nodes.find((x) => x.id === node);
@@ -913,7 +930,7 @@ export function SystemPage({
       node: n.id,
       label: n.label,
       part: n.part,
-      target: n.binding,
+      target: resolveBinding(n.binding),
       file:
         n.binding?.kind === "profile" ? pr.file : pr.lang === "micropython" ? "main.py" : pr.file,
       code: pr.code,
@@ -1384,6 +1401,8 @@ export function SystemPage({
                 .map((s) => ({ id: s.info.profileId, name: s.info.title })),
             ]}
             espPorts={espPorts}
+            savedEsp={savedEsp}
+            located={located}
             canScan={
               selection?.type === "node" &&
               (() => {

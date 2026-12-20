@@ -46,6 +46,7 @@ import { SupportBundle } from "./components/SupportBundle";
 import { Lessons } from "./components/Lessons";
 import { ProjectsDialog } from "./components/ProjectsMenu";
 import { WallView } from "./components/WallView";
+import { EspBoards } from "./esp/EspBoards";
 import { EspPage } from "./esp/EspPage";
 import { SystemPage } from "./system/SystemPage";
 import { OverflowRow } from "./ui/OverflowRow";
@@ -497,6 +498,8 @@ function Main({
   };
 
   // A saved board chosen in the tray menu.
+  // A port the Boards page asked the ESP page to show.
+  const [espOpen, setEspOpen] = useState<{ port: string; n: number } | null>(null);
   const connectProfileRef = useRef<(id: string) => void>(() => {});
   useEffect(() => {
     const un = listen<string>("tray:connect", (e) => connectProfileRef.current(e.payload));
@@ -985,6 +988,14 @@ function Main({
           })}
         </section>
 
+        <EspBoards
+          visible={active === "home"}
+          onOpen={(port) => {
+            setEspOpen({ port, n: Date.now() });
+            setActive("esp");
+          }}
+        />
+
         <section className="group board-cards">
           <h2>{t("home.nearby", { count: nearby.length })}</h2>
           {nearby.length === 0 && (
@@ -1056,7 +1067,7 @@ function Main({
       </main>
 
       <main className="content" style={{ display: active === "esp" ? undefined : "none" }}>
-        <EspPage visible={active === "esp"} />
+        <EspPage visible={active === "esp"} open={espOpen} />
       </main>
 
       {active === "settings" && (

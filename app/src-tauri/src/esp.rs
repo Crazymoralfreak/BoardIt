@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use boardit_core::board::EspChip;
-use boardit_esp::{build, flash, image, net, ota, panic, pins, ports, repl};
+use boardit_esp::{build, flash, image, net, ota, panic, pins, ports, repl, saved};
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -58,6 +58,82 @@ async fn blocking<T: Send + 'static>(
 
 pub fn list_ports() -> Vec<ports::EspPort> {
     ports::list()
+}
+
+// ---------- the user's own ESP boards ----------
+
+fn saved_path() -> PathBuf {
+    boardit_core::paths::data_dir()
+        .unwrap_or_else(|| std::env::temp_dir().join("BoardIt"))
+        .join("esp-boards.json")
+}
+
+/// Reads, changes and writes `esp-boards.json` under one lock.
+fn with_saved<T>(
+    f: impl FnOnce(&mut saved::SavedBoards) -> T,
+) -> UiResult<(T, Vec<saved::SavedEsp>)> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let path = saved_path();
+    let mut boards =
+        saved::SavedBoards::load(&path).map_err(|e| UiError::new("esp_saved", e.to_string()))?;
+    let out = f(&mut boards);
+    boards
+        .save(&path)
+        .map_err(|e| UiError::new("esp_saved", e.to_string()))?;
+    Ok((out, boards.boards))
+}
+
+pub fn saved_list() -> UiResult<Vec<saved::SavedEsp>> {
+    saved::SavedBoards::load(&saved_path())
+        .map(|b| b.boards)
+        .map_err(|e| UiError::new("esp_saved", e.to_string()))
+}
+
+/// Saves the board whose chip was just read on `port`; its USB serial number comes from the
+/// port list, so nothing is opened.
+pub fn saved_remember(
+    mac: &str,
+    name: &str,
+    chip: EspChip,
+    flash_bytes: u32,
+    port: &str,
+) -> UiResult<Vec<saved::SavedEsp>> {
+    let serial = ports::list()
+        .into_iter()
+        .find(|p| p.name == port)
+        .and_then(|p| p.serial);
+    let now = boardit_core::profiles::now_ms();
+    let (r, list) =
+        with_saved(|s| s.remember(mac, name, chip, flash_bytes, port, serial.as_deref(), now))?;
+    match r {
+        Some(_) => Ok(list),
+        None => Err(UiError::new("esp_saved", format!("not a MAC: {mac}"))),
+    }
+}
+
+/// What to change in a saved board.
+#[derive(serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum SavedEdit {
+    Rename { name: String },
+    AttachPort { port: String },
+    AddHost { host: String },
+    Forget,
+}
+
+pub fn saved_edit(id: &str, edit: SavedEdit) -> UiResult<Vec<saved::SavedEsp>> {
+    let (ok, list) = with_saved(|s| match edit {
+        SavedEdit::Rename { name } => s.rename(id, &name),
+        SavedEdit::AttachPort { port } => s.attach_port(id, &port),
+        SavedEdit::AddHost { host } => s.add_host(id, &host),
+        SavedEdit::Forget => s.forget(id),
+    })?;
+    if ok {
+        Ok(list)
+    } else {
+        Err(UiError::new("esp_saved", format!("no change for {id}")))
+    }
 }
 
 pub async fn browse(wait_ms: u64) -> UiResult<Vec<net::NetDevice>> {

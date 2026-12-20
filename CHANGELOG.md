@@ -28,6 +28,17 @@
   supply, flyback diodes, common ground with a 12 V supply); Deploy all reminds you if it is not
   done.
 - A five-step tour of the System page for newcomers (again from Lessons).
+- Microcontrollers on the Boards page: your saved ESP boards and the ESP ports plugged in now,
+  without opening any port. After "Read chip" a board can be saved under a name; it is kept by
+  its MAC and found again on whatever COM port it gets (by its USB serial number, or the port it
+  was last seen on). Rename, forget, "Open" goes to the ESP page; a port can be marked as one of
+  your boards by hand. USB-serial adapters that may be anything (CH340, CP210x) sit folded below.
+- A System node can be bound to a saved ESP: Deploy all and the live status use the port that
+  board is on now.
+- From a test on real boards: the deploy window connects an offline Pi without leaving System,
+  a stopped program has Start, a program's unit name keeps systems with non-Latin names apart,
+  an open "Why" stays with its finding, and on an ESP's own USB the Flash tab reminds you to
+  press RST if the program did not start again.
 - Fixed: the New System window squeezed the canvas into a strip when a system was open; it now
   opens over it. Captions with a path or a count no longer show stray braces.
 

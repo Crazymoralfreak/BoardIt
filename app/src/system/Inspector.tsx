@@ -15,6 +15,8 @@ import type {
   System,
   Trigger,
 } from "./api";
+import type { SavedEsp } from "../esp/api";
+import type { Located } from "../esp/saved";
 import { LINK_KINDS } from "./api";
 import { nextId, removeNode, turnNode } from "./geometry";
 import {
@@ -43,6 +45,9 @@ interface Props {
   snapshot: Snapshot | null;
   profiles: { id: string; name: string }[];
   espPorts: string[];
+  /** The user's own ESP boards and where they are now. */
+  savedEsp: SavedEsp[];
+  located: Located;
   canScan: boolean;
   scan: I2cHit[] | null;
   scanning: boolean;
@@ -267,7 +272,9 @@ export function Inspector(p: Props) {
     n.binding?.kind === "profile"
       ? `p:${n.binding.id}`
       : n.binding?.kind === "espPort"
-        ? `e:${n.binding.port}`
+        ? n.binding.board
+          ? `s:${n.binding.board}`
+          : `e:${n.binding.port}`
         : n.binding?.kind === "espNet"
           ? "n:"
           : "";
@@ -417,13 +424,20 @@ export function Inspector(p: Props) {
             disabled={!p.editable}
             onChange={(e) => {
               const v = e.target.value;
+              const mine = v.startsWith("s:") ? p.savedEsp.find((b) => b.id === v.slice(2)) : null;
               const b: Binding | undefined = v.startsWith("p:")
                 ? { kind: "profile", id: v.slice(2) }
-                : v.startsWith("e:")
-                  ? { kind: "espPort", port: v.slice(2) }
-                  : v === "n:"
-                    ? { kind: "espNet", host: n.binding?.kind === "espNet" ? n.binding.host : "" }
-                    : undefined;
+                : mine
+                  ? {
+                      kind: "espPort",
+                      board: mine.id,
+                      port: p.located.byBoard.get(mine.id)?.port.name ?? mine.ports[0] ?? "",
+                    }
+                  : v.startsWith("e:")
+                    ? { kind: "espPort", port: v.slice(2) }
+                    : v === "n:"
+                      ? { kind: "espNet", host: n.binding?.kind === "espNet" ? n.binding.host : "" }
+                      : undefined;
               setNode({ binding: b });
             }}
           >
@@ -435,10 +449,20 @@ export function Inspector(p: Props) {
                 </option>
               ))}
             {usb &&
+              isEsp &&
+              p.savedEsp.map((b) => {
+                const at = p.located.byBoard.get(b.id);
+                return (
+                  <option key={b.id} value={`s:${b.id}`}>
+                    {b.name} ({at ? at.port.name : t("espBoards.disconnected")})
+                  </option>
+                );
+              })}
+            {usb &&
               [
                 ...new Set([
-                  ...p.espPorts,
-                  ...(n.binding?.kind === "espPort" ? [n.binding.port] : []),
+                  ...p.espPorts.filter((x) => !(isEsp && p.located.byPort.has(x))),
+                  ...(n.binding?.kind === "espPort" && !n.binding.board ? [n.binding.port] : []),
                 ]),
               ].map((port) => (
                 <option key={port} value={`e:${port}`}>

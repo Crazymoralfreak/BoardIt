@@ -179,7 +179,10 @@ works on Wayland (Raspberry Pi OS) and on X11 desktops, through `x11vnc` on the 
 
 ## ESP
 
-Plug an ESP into your computer and it shows up on the **ESP** page:
+Plug an ESP into your computer and it shows up under **Microcontrollers** on the Boards page and
+on the **ESP** page. After "Read chip" you can save it under a name: BoardIt keeps it by its MAC
+and finds it again on whatever COM port it gets, without opening the port, and a System node can
+be bound to it.
 
 ![The ESP page: ports, chip details, flashing and MicroPython](docs/screenshots/esp.jpg)
 

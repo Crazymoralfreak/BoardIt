@@ -270,6 +270,7 @@ mod tests {
             label: "ESP32".into(),
             target: Binding::EspPort {
                 port: "COM5".into(),
+                board: None,
             },
             file: "/main.py".into(),
             code: code.into(),
