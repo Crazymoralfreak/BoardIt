@@ -72,10 +72,13 @@ export function SystemPage({
   visible,
   sessions,
   onOpenBoard,
+  onConnectBoard,
 }: {
   visible: boolean;
   sessions: Session[];
   onOpenBoard: (profileId: string) => void;
+  /** Connects a saved board and stays on this page. */
+  onConnectBoard?: (profileId: string) => Promise<boolean>;
 }) {
   const { t, td, language } = useT();
   const ru = language === "ru";
@@ -1436,6 +1439,7 @@ export function SystemPage({
           defs={defs}
           findings={findings}
           sessionFor={sessionFor}
+          onConnect={onConnectBoard}
           espPorts={espPorts}
           checklistLeft={checklistLeft(sys, defs)}
           journal={journal}

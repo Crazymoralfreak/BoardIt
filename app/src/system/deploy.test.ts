@@ -110,6 +110,10 @@ describe("deploy", () => {
     const v = unitName("boardit/-/main.py", "Теплица", "n2");
     expect(v).toMatch(/^boardit-s[0-9a-f]+-n2$/);
     expect(unitName("boardit/-/main.py", "Теплица", "n2")).toBe(v);
+    const a = unitName("boardit/проверка-boardit/main.py", "Проверка BoardIt", "n1");
+    const b = unitName("boardit/тест-boardit/main.py", "Тест BoardIt", "n1");
+    expect(a).toMatch(/^boardit-boardit-[0-9a-f]+-n1$/);
+    expect(a).not.toBe(b);
   });
   it("keeps the venv in the system's folder", () => {
     expect(venvOf("boardit/garden/main.py")).toBe("~/boardit/garden/.venv/bin/python");

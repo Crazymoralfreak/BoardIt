@@ -236,9 +236,9 @@ export function Panels(p: Props) {
         {p.tab === "checks" && (
           <ul className="sys-findings">
             {p.findings.length === 0 && <li className="ok-text">{t("system.checks.clean")}</li>}
-            {p.findings.map((f, i) => (
+            {p.findings.map((f) => (
               <FindingRow
-                key={i}
+                key={`${f.code}|${f.en}`}
                 f={f}
                 ru={ru}
                 editable={p.editable}

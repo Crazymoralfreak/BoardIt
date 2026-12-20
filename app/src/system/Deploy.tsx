@@ -39,14 +39,20 @@ interface Check {
 /** A systemd unit name for a node's program: ASCII only, the same on every deploy. */
 export function unitName(file: string, sysName: string, node: string): string {
   const seg = file.split("/").slice(-2, -1)[0] ?? "";
+  const hash = (text: string) => {
+    let h = 0;
+    for (const c of text) h = (h * 31 + c.codePointAt(0)!) >>> 0;
+    return h.toString(16);
+  };
   let base = seg
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, "-")
     .replace(/^-+|-+$/g, "");
   if (base.length < 2) {
-    let h = 0;
-    for (const c of sysName) h = (h * 31 + c.codePointAt(0)!) >>> 0;
-    base = "s" + h.toString(16);
+    base = "s" + hash(sysName);
+  } else if (/[^a-z0-9_ -]/i.test(seg)) {
+    // Letters were dropped ("проверка-boardit" → "boardit"): keep two such systems apart.
+    base = `${base.slice(0, 31)}-${hash(seg)}`;
   }
   const id = node.toLowerCase().replace(/[^a-z0-9]+/g, "");
   return `boardit-${base.slice(0, 40)}-${id}`;
@@ -86,6 +92,8 @@ interface Row {
   it: DeployItem;
   kind: Kind | null;
   skip?: string;
+  /** Skipped only because its board is not connected. */
+  offline?: boolean;
   session?: Session;
   checks: Check[];
   checking: boolean;
@@ -107,6 +115,8 @@ export function DeployDialog(p: {
   defs: Map<string, PartDef>;
   findings: Finding[];
   sessionFor: (profileId: string) => Session | undefined;
+  /** Connects a saved board without leaving the System page. */
+  onConnect?: (profileId: string) => Promise<boolean>;
   espPorts: string[];
   checklistLeft: number;
   journal: JournalApi;
@@ -139,8 +149,10 @@ export function DeployDialog(p: {
       else if (!kind) row.skip = t("system.deploy.unsupported", { node: it.label });
       else if (kind === "pi") {
         const s = it.target.kind === "profile" ? p.sessionFor(it.target.id) : undefined;
-        if (!s || s.isVirtual) row.skip = t("system.deploy.offline", { node: it.label });
-        else row.session = s;
+        if (!s || s.isVirtual) {
+          row.skip = t("system.deploy.offline", { node: it.label });
+          row.offline = true;
+        } else row.session = s;
       }
       if (row.skip) row.checking = false;
       return row;
@@ -312,6 +324,26 @@ export function DeployDialog(p: {
     // Once, when the window opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // A board connected from this window: its row comes alive and is checked.
+  const [connecting, setConnecting] = useState<string | null>(null);
+  const [connectFailed, setConnectFailed] = useState<string | null>(null);
+  useEffect(() => {
+    if (phase !== "plan") return;
+    for (const r of rows) {
+      if (!r.offline || r.it.target?.kind !== "profile") continue;
+      const s = p.sessionFor(r.it.target.id);
+      if (!s || s.isVirtual) continue;
+      const live: Row = { ...r, skip: undefined, offline: false, session: s, checking: true };
+      void Promise.resolve()
+        .then(() => {
+          patch(r.it.node, () => live);
+          return preflight(live);
+        })
+        .then((res) => patch(r.it.node, () => ({ ...res, checking: false })));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.sessionFor, phase]);
 
   // ---------- Installing what is missing, on the user's click ----------
   const installNow = async (r: Row) => {
@@ -557,7 +589,38 @@ export function DeployDialog(p: {
                   </span>
                 )}
               </div>
-              {r.skip && <p className="muted small">{r.skip}</p>}
+              {r.skip && (
+                <p className="muted small">
+                  {r.skip}
+                  {r.offline && p.onConnect && r.it.target?.kind === "profile" && (
+                    <>
+                      {" "}
+                      <button
+                        className="link"
+                        disabled={connecting !== null}
+                        onClick={() => {
+                          const id = r.it.target?.kind === "profile" ? r.it.target.id : "";
+                          setConnecting(r.it.node);
+                          setConnectFailed(null);
+                          void p.onConnect!(id)
+                            .catch(() => false)
+                            .then((ok) => {
+                              setConnecting(null);
+                              if (!ok) setConnectFailed(r.it.node);
+                            });
+                        }}
+                      >
+                        {connecting === r.it.node
+                          ? t("system.deploy.connecting")
+                          : t("system.deploy.connect")}
+                      </button>
+                    </>
+                  )}
+                </p>
+              )}
+              {r.skip && connectFailed === r.it.node && (
+                <p className="error-text small">{t("system.deploy.connectFailed")}</p>
+              )}
               {r.kind === "pi" && !r.skip && (
                 <div
                   className="sys-deploy-modes"
@@ -930,6 +993,11 @@ export function ProgramBox(p: {
               {t("system.program.restart")}
             </button>
           </>
+        )}
+        {last.target.kind === "profile" && status?.mode === "none" && (
+          <button disabled={busy || id === null} onClick={() => void act("app.run")}>
+            {t("system.program.start")}
+          </button>
         )}
         {last.target.kind === "profile" && id !== null && (
           <button

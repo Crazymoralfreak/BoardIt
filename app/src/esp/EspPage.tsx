@@ -162,7 +162,12 @@ export function EspPage({ visible }: { visible: boolean }) {
               <Monitor key={current.name} port={current.name} consent={consent} />
             </div>
             {tab === "firmware" && (
-              <Firmware port={current.name} consent={consent} onChip={setChip} />
+              <Firmware
+                port={current.name}
+                nativeUsb={current.adapter === "espressifUsb"}
+                consent={consent}
+                onChip={setChip}
+              />
             )}
             {tab === "files" && <Files port={current.name} consent={consent} onChip={setChip} />}
             {tab === "gpio" && (
@@ -308,10 +313,13 @@ async function boardApiWrite(path: string, text: string) {
 
 function Firmware({
   port,
+  nativeUsb,
   consent,
   onChip,
 }: {
   port: string;
+  /** The chip's own USB port: its reset does not always start the program again. */
+  nativeUsb: boolean;
   consent: Consent;
   onChip: (c: EspChip) => void;
 }) {
@@ -322,16 +330,18 @@ function Firmware({
   const [addr, setAddr] = useState("0x10000");
   const [busy, setBusy] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string; chip?: boolean } | null>(null);
+  const [pressRst, setPressRst] = useState<"chip" | "flash" | null>(null);
 
-  const run = async (label: string, f: () => Promise<string | void>) => {
+  const run = async (label: string, f: () => Promise<string | void>, chip = false) => {
     setBusy(label);
     setMsg(null);
+    setPressRst(null);
     try {
       const r = await f();
-      if (r) setMsg({ ok: true, text: r });
+      if (r) setMsg({ ok: true, text: r, chip });
     } catch (e) {
-      setMsg({ ok: false, text: errorOf(e).message });
+      setMsg({ ok: false, text: errorOf(e).message, chip });
     } finally {
       setBusy(null);
       setProgress(null);
@@ -339,13 +349,18 @@ function Firmware({
   };
 
   const readChip = () =>
-    run(t("esp.chipRead"), async () => {
-      if (!(await consent(port))) return;
-      if (!(await ask(t("esp.bootWarn"), { kind: "warning", title: t("esp.chipRead") }))) return;
-      const i = await espApi.chip(port);
-      setInfo(i);
-      onChip(i.chip);
-    });
+    run(
+      t("esp.chipRead"),
+      async () => {
+        if (!(await consent(port))) return;
+        if (!(await ask(t("esp.bootWarn"), { kind: "warning", title: t("esp.chipRead") }))) return;
+        const i = await espApi.chip(port);
+        setInfo(i);
+        onChip(i.chip);
+        setPressRst(nativeUsb ? "chip" : null);
+      },
+      true,
+    );
 
   const pick = async () => {
     const p = await openDialog({ filters: [{ name: "Firmware", extensions: ["bin"] }] });
@@ -381,6 +396,7 @@ function Firmware({
         if (p.kind === "start") total = p.total;
         if (p.kind === "step") setProgress({ done: p.done, total });
       });
+      setPressRst(nativeUsb ? "flash" : null);
       return t("esp.flashed", { chip: name });
     });
 
@@ -390,6 +406,7 @@ function Firmware({
       if (!(await ask(t("esp.eraseConfirm", { port }), { kind: "warning", title: t("esp.erase") })))
         return;
       await espApi.erase(port);
+      setPressRst(nativeUsb ? "flash" : null);
       return t("esp.erased");
     });
 
@@ -399,6 +416,7 @@ function Firmware({
       const dest = await save({ defaultPath: `${port}-flash.bin` });
       if (!dest) return;
       const size = await espApi.backup(port, dest);
+      setPressRst(nativeUsb ? "flash" : null);
       return t("esp.backedUp", { size: mb(size) });
     });
 
@@ -441,6 +459,8 @@ function Firmware({
             {t("esp.chipRead")}
           </button>
         </div>
+        {msg?.chip && <div className={`notice ${msg.ok ? "ok" : "error"}`}>{msg.text}</div>}
+        {pressRst === "chip" && <p className="notice small">{t("esp.pressRst")}</p>}
       </div>
 
       <div className="sys-card">
@@ -489,7 +509,8 @@ function Firmware({
           </button>
         </div>
         {busy && <p className="muted small">{t("esp.busy", { what: busy })}</p>}
-        {msg && <div className={`notice ${msg.ok ? "ok" : "error"}`}>{msg.text}</div>}
+        {msg && !msg.chip && <div className={`notice ${msg.ok ? "ok" : "error"}`}>{msg.text}</div>}
+        {pressRst === "flash" && <p className="notice small">{t("esp.pressRst")}</p>}
       </div>
 
       <div className="sys-card">

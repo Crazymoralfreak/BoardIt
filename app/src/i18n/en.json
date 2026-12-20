@@ -1678,7 +1678,8 @@
       "esphome": "ESPHome: logs and updates are in the device's web page or in the ESPHome Dashboard.",
       "tasmota": "Tasmota: settings, console and updates are on the device's web page.",
       "arduinoOta": ""
-    }
+    },
+    "pressRst": "The board is on its own USB port, so it may stay in the bootloader afterwards. If the program did not start, press RST on the board."
   },
   "system": {
     "title": "System",
@@ -1860,7 +1861,10 @@
       "written": "Wrote {file} to {where}",
       "restarted": "The board restarted; its output is in the Journal tab",
       "noFolder": "No sketch folder: save the system to a file",
-      "buildFailed": "The build or upload failed, see the output above"
+      "buildFailed": "The build or upload failed, see the output above",
+      "connect": "Connect",
+      "connecting": "Connecting…",
+      "connectFailed": "Could not connect. The reason is on the Boards page."
     },
     "inspector": {
       "empty": "Select a node, a wire or a link.",
@@ -2138,7 +2142,8 @@
       "logs": "Logs",
       "compare": "Compare with the board",
       "compareHint": "Read the file from the board and compare (opens the port on an ESP)",
-      "deployNode": "Deploy this node"
+      "deployNode": "Deploy this node",
+      "start": "Start"
     },
     "why": {
       "title": "Why",

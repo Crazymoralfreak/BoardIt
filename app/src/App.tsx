@@ -415,10 +415,10 @@ function Main({
     showBoard(VIRTUAL_PROFILE, "gpio");
   };
 
-  const openTab = (s: Session) => {
+  const openTab = (s: Session, stay = false) => {
     s.onStateChange(() => force((n) => n + 1));
     setSessions((cur) => new Map(cur).set(s.info.profileId, s));
-    showBoard(s.info.profileId);
+    if (!stay) showBoard(s.info.profileId);
   };
 
   /** A pane switches board or view; a (board, view) pair is shown in one pane only. */
@@ -461,13 +461,20 @@ function Main({
       return next;
     });
 
-  const connect = async (req: ConnectRequest, key: string, label: string) => {
+  /** Opens a session; true when the board is connected. */
+  const connect = async (
+    req: ConnectRequest,
+    key: string,
+    label: string,
+    stay = false,
+  ): Promise<boolean> => {
     setBusyKey(key);
     setError(null);
     try {
       const s = await Session.open(req);
-      openTab(s);
+      openTab(s, stay);
       reloadProfiles();
+      return true;
     } catch (e) {
       const err = errorOf(e);
       if (err.kind === "auth_failed") {
@@ -479,10 +486,11 @@ function Main({
           okLabel: t("hostKey.trust"),
           cancelLabel: t("common.cancel"),
         });
-        if (ok) await connect({ ...req, acceptNewHostKey: true }, key, label);
+        if (ok) return await connect({ ...req, acceptNewHostKey: true }, key, label, stay);
       } else {
         setError({ message: `${label}: ${err.message}`, target: req.host ?? label });
       }
+      return false;
     } finally {
       setBusyKey(null);
     }
@@ -510,10 +518,10 @@ function Main({
       deviceName(d),
     );
 
-  const connectProfile = (p: Profile) => {
+  const connectProfile = (p: Profile, stay = false) => {
     if (sessions.get(p.id)?.state === "open") {
-      showBoard(p.id);
-      return Promise.resolve();
+      if (!stay) showBoard(p.id);
+      return Promise.resolve(true);
     }
     const d = deviceFor(p);
     return connect(
@@ -526,6 +534,7 @@ function Main({
       },
       p.id,
       p.name,
+      stay,
     );
   };
 
@@ -1039,6 +1048,10 @@ function Main({
           visible={active === "system"}
           sessions={[...sessions.values()]}
           onOpenBoard={(id) => showBoard(id)}
+          onConnectBoard={(id) => {
+            const prof = profiles.find((x) => x.id === id);
+            return prof ? connectProfile(prof, true) : Promise.resolve(false);
+          }}
         />
       </main>
 
