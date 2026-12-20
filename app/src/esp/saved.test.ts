@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { EspPort, SavedEsp } from "./api";
-import { distinctiveSerial, FOLLOW_WAIT_MS, followPort, locate, portOf } from "./saved";
+import { distinctiveSerial, fileSafe, FOLLOW_WAIT_MS, followPort, locate, portOf } from "./saved";
 
 const port = (name: string, serial: string | null = null): EspPort => ({
   name,
@@ -109,4 +109,12 @@ describe("followPort", () => {
     const r = followPort({ cur: "COM9", seen: [], lost: null, boardOf: none }, [port("COM13")], 0);
     expect(r).toEqual({ port: "COM13", lost: null, hop: null });
   });
+});
+
+describe("fileSafe", () => {
+  it("keeps a plain name", () => expect(fileSafe("мой ESP")).toBe("мой ESP"));
+  it("replaces what Windows refuses in a file name", () =>
+    expect(fileSafe('теплица: "S3"/<1>')).toBe("теплица- -S3-1-"));
+  it("never gives an empty name", () => expect(fileSafe(" ?* ")).toBe("-"));
+  it("falls back when there is no name at all", () => expect(fileSafe("  ")).toBe("esp"));
 });

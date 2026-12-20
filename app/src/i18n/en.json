@@ -1588,7 +1588,7 @@
     "openWarn": "Open {port}? On most ESP boards opening the port or service commands restart the program on the board. BoardIt opens it gently, but some adapters still reset the board.",
     "monitorOpen": "Open monitor",
     "reset": "Restart",
-    "resetHint": "Restart the program on the board (EN pin through RTS)",
+    "resetHint": "Restart the program on the board: through an adapter by the EN pin (RTS), on the chip's own USB by a MicroPython soft reboot (Ctrl-D)",
     "stopHint": "Stop the MicroPython program",
     "saveLog": "Save log",
     "crash": "The board crashed:",
@@ -1615,9 +1615,9 @@
     "eraseConfirm": "Erase the whole flash of the board on {port}? Its program and all its data (Wi-Fi, files) are gone; only a backup brings them back.",
     "erased": "The flash is erased.",
     "backup": "Back up",
-    "backedUp": "Saved {size}. To restore, flash this file at 0x0.",
+    "backedUp": "Saved {size} to {file}. To restore, flash this file at 0x0.",
     "busy": "{what}: keep the board plugged in…",
-    "mpyHow": "To install MicroPython: download the .bin for your chip from micropython.org, erase the flash and flash the file above. BoardIt checks that the image fits the chip and fills in the address.",
+    "mpyHow": "\"Install MicroPython\" finds the chip and its PSRAM, downloads the newest stable build for it from micropython.org, erases the flash and writes it at the right address. Your own .bin goes through the Flash card.",
     "mpyDownload": "Open micropython.org",
     "mpyHint": "Then open the monitor: you get the >>> prompt, and the MicroPython tab shows the board's files.",
     "files": "Files on the board",
@@ -1683,14 +1683,25 @@
     "boot": {
       "title": "The board did not answer as a bootloader. Put it into the bootloader by hand:",
       "step1": "Press and hold BOOT (IO0 on some boards).",
-      "step2usb": "Press and release RST, then release BOOT. The board comes back on another COM port; BoardIt switches to it. Press Read chip again.",
+      "step2usb": "Press and release RST, then release BOOT. The board comes back on another COM port; BoardIt switches to it. Try again.",
       "step3usb": "When you are done, press RST: the board goes back to its program and its old port.",
-      "step2uart": "Press and release RST (EN), release BOOT and press Read chip again.",
+      "step2uart": "Press and release RST (EN), release BOOT and try again.",
       "details": "Details"
     },
     "waiting": {
       "title": "The board left {port}",
       "text": "Waiting for it on a new port: a board on its own USB changes port when it enters or leaves the bootloader."
+    },
+    "elapsed": "{s} s",
+    "mpyInstall": "Install MicroPython",
+    "mpyConfirm": "Install MicroPython on the board on {port}? The whole flash is erased: its program and data are gone, only a backup brings them back. Needs the internet: the image comes from micropython.org.",
+    "mpyDone": "Done: MicroPython {version} ({build}) is on the {chip}, the board restarted.",
+    "stage": {
+      "chip": "finding the chip",
+      "download": "downloading from micropython.org",
+      "erase": "erasing the flash",
+      "write": "writing",
+      "verify": "checking what was written"
     }
   },
   "system": {

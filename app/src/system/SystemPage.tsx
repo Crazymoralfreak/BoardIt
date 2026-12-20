@@ -910,6 +910,12 @@ export function SystemPage({
     return () => window.clearTimeout(timer);
   }, [visible, sys]);
   const journal = useJournal();
+  // Another system opened, or this one deleted: its programs' output does not belong here.
+  const { stopAll: stopJournal, clear: clearJournal } = journal;
+  useEffect(() => {
+    stopJournal();
+    clearJournal();
+  }, [file, stopJournal, clearJournal]);
   const safetySeen = () => localStorage.getItem("boardit.guides.safetySeen") === "1";
 
   const openDeploy = (items: DeployItem[], title: string, intro: string) => {

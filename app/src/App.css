@@ -227,6 +227,12 @@ textarea {
   min-width: 0;
 }
 
+/* Grows only downwards and never past its card. */
+textarea {
+  resize: vertical;
+  max-width: 100%;
+}
+
 .seg {
   display: inline-flex;
 }
@@ -414,6 +420,8 @@ textarea {
   margin: 6px 0;
   border-radius: 6px;
   border: 1px solid var(--border);
+  /* Paths and long names wrap instead of running out of the card. */
+  overflow-wrap: anywhere;
 }
 
 .notice.error {

@@ -172,3 +172,8 @@ export function followPort(
     return { port: s.cur, lost, hop: null };
   return { port: (esp[0] ?? ports[0])?.name ?? "", lost: null, hop: null };
 }
+
+/** A board's name as part of a file name: no characters Windows refuses. */
+export function fileSafe(name: string) {
+  return name.replace(/[\\/:*?"<>|]+/g, "-").trim() || "esp";
+}

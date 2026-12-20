@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { open as openDialog, save } from "@tauri-apps/plugin-dialog";
+import { documentDir, join as joinLocal } from "@tauri-apps/api/path";
 import { ask } from "../components/dialogs";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -17,6 +18,7 @@ import {
   type EspChip,
   type EspPin,
   type EspPort,
+  type FlashProgress,
   type Entry,
   type NetDevice,
   type Problem,
@@ -24,6 +26,7 @@ import {
   type SavedEsp,
 } from "./api";
 import {
+  fileSafe,
   followPort,
   locate,
   normalizeMac,
@@ -256,7 +259,12 @@ export function EspPage({
             )}
             {/* The monitor stays mounted so its link and log survive tab switches. */}
             <div style={{ display: tab === "monitor" ? "contents" : "none" }}>
-              <Monitor key={current.name} port={current.name} consent={consent} />
+              <Monitor
+                key={current.name}
+                port={current.name}
+                consent={consent}
+                nativeUsb={current.adapter === "espressifUsb"}
+              />
             </div>
             {tab === "firmware" && (
               <Firmware
@@ -289,7 +297,16 @@ export function EspPage({
  */
 type Consent = (port: string, what?: { text: string; title: string }) => Promise<boolean>;
 
-function Monitor({ port, consent }: { port: string; consent: Consent }) {
+function Monitor({
+  port,
+  consent,
+  nativeUsb,
+}: {
+  port: string;
+  consent: Consent;
+  /** The chip's own USB: RTS does not reach EN, so MicroPython is restarted over its REPL. */
+  nativeUsb: boolean;
+}) {
   const { t } = useT();
   const host = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | null>(null);
@@ -380,7 +397,11 @@ function Monitor({ port, consent }: { port: string; consent: Consent }) {
         )}
         <button
           disabled={!linked}
-          onClick={() => void espApi.reset(port).catch((e) => setError(errorOf(e).message))}
+          onClick={() =>
+            void (nativeUsb ? espApi.softReboot(port) : espApi.reset(port)).catch((e) =>
+              setError(errorOf(e).message),
+            )
+          }
           title={t("esp.resetHint")}
         >
           {t("esp.reset")}
@@ -520,21 +541,57 @@ function Firmware({
   const [addr, setAddr] = useState("0x10000");
   const [busy, setBusy] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string; chip?: boolean } | null>(null);
-  const [pressRst, setPressRst] = useState<"chip" | "flash" | null>(null);
+  /** Which card a step was started from: its progress and result show there. */
+  type Card = "chip" | "flash" | "mpy";
+  const [card, setCard] = useState<Card>("flash");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string; card: Card } | null>(null);
+  const [pressRst, setPressRst] = useState<"chip" | "flash" | "mpy" | null>(null);
+  // Seconds since a long step began: erasing tells nothing until it is done.
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (!busy) return;
+    const started = Date.now();
+    const timer = window.setInterval(
+      () => setElapsed(Math.floor((Date.now() - started) / 1000)),
+      1000,
+    );
+    return () => window.clearInterval(timer);
+  }, [busy]);
+  /** The saved name of the board on this port, for file names. */
+  const boardName = saved.find((b) => b.ports[0] === port)?.name;
+  const [stage, setStage] = useState<string | null>(null);
+  const track = () => {
+    let total = 0;
+    return (p: FlashProgress) => {
+      if (p.kind === "stage") {
+        setStage(t(`esp.stage.${p.step}`));
+        setProgress(null);
+      }
+      if (p.kind === "start") total = p.total;
+      if (p.kind === "step") setProgress({ done: p.done, total });
+      // The chip finishes writing and checks the MD5: nothing more to count.
+      if (p.kind === "verifying") {
+        setStage(t("esp.stage.verify"));
+        setProgress(null);
+      }
+    };
+  };
 
-  const run = async (label: string, f: () => Promise<string | void>, chip = false) => {
+  const run = async (label: string, f: () => Promise<string | void>, where: Card = "flash") => {
+    setCard(where);
+    setElapsed(0);
     setBusy(label);
     setMsg(null);
     setPressRst(null);
     try {
       const r = await f();
-      if (r) setMsg({ ok: true, text: r, chip });
+      if (r) setMsg({ ok: true, text: r, card: where });
     } catch (e) {
-      setMsg({ ok: false, text: errorOf(e).message, chip });
+      setMsg({ ok: false, text: errorOf(e).message, card: where });
     } finally {
       setBusy(null);
       setProgress(null);
+      setStage(null);
     }
   };
 
@@ -560,7 +617,7 @@ function Firmware({
           );
         setPressRst(nativeUsb ? "chip" : null);
       },
-      true,
+      "chip",
     );
 
   const pick = async () => {
@@ -572,7 +629,7 @@ function Firmware({
       setImg(i);
       setAddr(hex(i.suggested));
     } catch (e) {
-      setMsg({ ok: false, text: errorOf(e).message });
+      setMsg({ ok: false, text: errorOf(e).message, card: "flash" });
     }
   };
 
@@ -592,14 +649,33 @@ function Firmware({
         { kind: "warning", title: t("esp.flash") },
       );
       if (!ok) return;
-      let total = 0;
-      const name = await espApi.flash(port, file, address, (p) => {
-        if (p.kind === "start") total = p.total;
-        if (p.kind === "step") setProgress({ done: p.done, total });
-      });
+      const name = await espApi.flash(port, file, address, track());
       setPressRst(nativeUsb ? "flash" : null);
       return t("esp.flashed", { chip: name });
     });
+
+  const micropython = () =>
+    run(
+      t("esp.mpyInstall"),
+      async () => {
+        if (!(await consent(port))) return;
+        if (
+          !(await ask(t("esp.mpyConfirm", { port }), {
+            kind: "warning",
+            title: t("esp.mpyInstall"),
+          }))
+        )
+          return;
+        const r = await espApi.micropython(port, track());
+        setPressRst(nativeUsb ? "mpy" : null);
+        return t("esp.mpyDone", {
+          version: r.version,
+          build: r.build,
+          chip: CHIP_LABEL[r.chip],
+        });
+      },
+      "mpy",
+    );
 
   const erase = () =>
     run(t("esp.erase"), async () => {
@@ -614,12 +690,36 @@ function Firmware({
   const backup = () =>
     run(t("esp.backup"), async () => {
       if (!(await consent(port))) return;
-      const dest = await save({ defaultPath: `${port}-flash.bin` });
+      const day = new Date().toISOString().slice(0, 10);
+      const base = `${fileSafe(boardName ?? port)}-flash-${day}.bin`;
+      const dir = await documentDir().catch(() => "");
+      const dest = await save({
+        defaultPath: dir ? await joinLocal(dir, base) : base,
+        filters: [{ name: "Firmware", extensions: ["bin"] }],
+      });
       if (!dest) return;
-      const size = await espApi.backup(port, dest);
+      const size = await espApi.backup(port, dest, track());
       setPressRst(nativeUsb ? "flash" : null);
-      return t("esp.backedUp", { size: mb(size) });
+      return t("esp.backedUp", { size: mb(size), file: dest });
     });
+
+  // The running step: a bar (moving when the chip tells nothing until done), what and how long.
+  const status = busy && (
+    <>
+      {progress ? (
+        <progress value={progress.done} max={progress.total || 1} style={{ width: "100%" }} />
+      ) : (
+        <progress style={{ width: "100%" }} />
+      )}
+      <p className="muted small">
+        {t("esp.busy", { what: stage ? `${busy} · ${stage}` : busy })}{" "}
+        {progress &&
+          progress.total > 0 &&
+          `${Math.floor((progress.done * 100) / progress.total)}% · `}
+        {t("esp.elapsed", { s: elapsed })}
+      </p>
+    </>
+  );
 
   return (
     <div className="esp-cards">
@@ -663,7 +763,8 @@ function Firmware({
         {info && normalizeMac(info.mac) && (
           <RememberRow info={info} port={port} saved={saved} onSaved={onSaved} />
         )}
-        {msg?.chip && <ChipMessage msg={msg} nativeUsb={nativeUsb} />}
+        {card === "chip" && status}
+        {msg?.card === "chip" && <ChipMessage msg={msg} nativeUsb={nativeUsb} />}
         {pressRst === "chip" && <p className="notice small">{t("esp.pressRst")}</p>}
       </div>
 
@@ -673,7 +774,7 @@ function Firmware({
           <button onClick={() => void pick()} disabled={!!busy}>
             {t("esp.pickBin")}
           </button>
-          <span className="grow mono small ellipsis">{file ?? t("esp.noFile")}</span>
+          <PathName path={file} empty={t("esp.noFile")} />
         </div>
         {img && (
           <p className="small">
@@ -694,9 +795,6 @@ function Firmware({
           <input value={addr} onChange={(e) => setAddr(e.target.value)} className="mono" />
         </label>
         <p className="muted small">{t("esp.addressHint")}</p>
-        {progress && (
-          <progress value={progress.done} max={progress.total || 1} style={{ width: "100%" }} />
-        )}
         <div className="row">
           <button
             className="primary"
@@ -712,8 +810,8 @@ function Firmware({
             {t("esp.erase")}
           </button>
         </div>
-        {busy && <p className="muted small">{t("esp.busy", { what: busy })}</p>}
-        {msg && !msg.chip && <div className={`notice ${msg.ok ? "ok" : "error"}`}>{msg.text}</div>}
+        {card === "flash" && status}
+        {msg?.card === "flash" && <ChipMessage msg={msg} nativeUsb={nativeUsb} />}
         {pressRst === "flash" && <p className="notice small">{t("esp.pressRst")}</p>}
       </div>
 
@@ -721,15 +819,30 @@ function Firmware({
         <h3>MicroPython</h3>
         <p className="small">{t("esp.mpyHow")}</p>
         <div className="row">
+          <button className="primary" disabled={!!busy} onClick={() => void micropython()}>
+            {t("esp.mpyInstall")}
+          </button>
           <button
             onClick={() => void boardApi.openUrl("https://micropython.org/download/?port=esp32")}
           >
             {t("esp.mpyDownload")}
           </button>
         </div>
+        {card === "mpy" && status}
+        {msg?.card === "mpy" && <ChipMessage msg={msg} nativeUsb={nativeUsb} />}
+        {pressRst === "mpy" && <p className="notice small">{t("esp.pressRst")}</p>}
         <p className="muted small">{t("esp.mpyHint")}</p>
       </div>
     </div>
+  );
+}
+
+/** A chosen file or folder by its own name; the whole path is in the tooltip. */
+function PathName({ path, empty }: { path: string | null; empty: string }) {
+  return (
+    <span className="grow mono small ellipsis" title={path ?? undefined}>
+      {path ? (path.split(/[\\/]/).filter(Boolean).pop() ?? path) : empty}
+    </span>
   );
 }
 
@@ -1177,7 +1290,7 @@ function Build({ port, chip }: { port: string; chip: EspChip | null }) {
         <h3>{t("esp.buildTitle")}</h3>
         <div className="row">
           <button onClick={() => void pick()}>{t("esp.pickProject")}</button>
-          <span className="grow mono small ellipsis">{dir ?? t("esp.noProject")}</span>
+          <PathName path={dir} empty={t("esp.noProject")} />
         </div>
         {project && (
           <p className="small">
@@ -1314,7 +1427,7 @@ function NetCard({ device }: { device: NetDevice }) {
             >
               {t("esp.pickBin")}
             </button>
-            <span className="grow mono small ellipsis">{file ?? t("esp.noFile")}</span>
+            <PathName path={file} empty={t("esp.noFile")} />
           </div>
           {needsPass && (
             <label>

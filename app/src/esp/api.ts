@@ -81,10 +81,19 @@ export interface ImageInfo {
   suggested: number;
 }
 export type FlashProgress =
+  | { kind: "stage"; step: "chip" | "download" | "erase" | "write" }
   | { kind: "start"; addr: number; total: number }
   | { kind: "step"; done: number }
   | { kind: "verifying" }
   | { kind: "done" };
+export interface MicroPythonInstalled {
+  chip: EspChip;
+  /** `ESP32_GENERIC_S3-SPIRAM_OCT` */
+  build: string;
+  /** `v1.29.0` */
+  version: string;
+  psramMb: number | null;
+}
 export interface Crash {
   reason: string;
   addresses: number[];
@@ -124,6 +133,10 @@ export const espApi = {
     invoke<void>("esp_open", { port, baud, onEvent: channel(on) }),
   send: (port: string, data: string) => invoke<void>("esp_send", { port, data }),
   reset: (port: string) => invoke<void>("esp_reset", { port }),
+  /** Restart MicroPython from main.py over its REPL: stop the program (Ctrl-C), leave the raw
+   * REPL (Ctrl-B), soft reboot (Ctrl-D). Works on every link, also native USB, where RTS does
+   * not reach EN and a line reset does nothing. */
+  softReboot: (port: string) => invoke<void>("esp_send", { port, data: "\r\x03\x03\x02\x04" }),
   close: (port: string) => invoke<void>("esp_close", { port }),
   exec: (port: string, code: string) => invoke<string>("esp_exec", { port, code }),
   identify: (port: string) => invoke<Identity>("esp_identify", { port }),
@@ -149,7 +162,11 @@ export const espApi = {
   flash: (port: string, path: string, addr: number, on: (p: FlashProgress) => void) =>
     invoke<string>("esp_flash", { port, path, addr, onEvent: channel(on) }),
   erase: (port: string) => invoke<void>("esp_erase", { port }),
-  backup: (port: string, dest: string) => invoke<number>("esp_backup", { port, dest }),
+  /** MicroPython in one step: the official image for the chip, downloaded, erased, written. */
+  micropython: (port: string, on: (p: FlashProgress) => void) =>
+    invoke<MicroPythonInstalled>("esp_micropython", { port, onEvent: channel(on) }),
+  backup: (port: string, dest: string, on: (p: FlashProgress) => void) =>
+    invoke<number>("esp_backup", { port, dest, onEvent: channel(on) }),
   crashes: (log: string) => invoke<Crash[]>("esp_crashes", { log }),
   ota: (
     ip: string,

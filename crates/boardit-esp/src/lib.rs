@@ -18,6 +18,7 @@
 pub mod build;
 pub mod flash;
 pub mod image;
+pub mod micropython;
 pub mod net;
 pub mod ota;
 pub mod panic;

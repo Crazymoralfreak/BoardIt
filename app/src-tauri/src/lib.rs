@@ -608,12 +608,23 @@ async fn esp_flash(
     esp::write_flash(port, path, addr, on_event).await
 }
 #[tauri::command]
+async fn esp_micropython(
+    port: String,
+    on_event: Channel<boardit_esp::flash::Progress>,
+) -> UiResult<boardit_esp::flash::Installed> {
+    esp::install_micropython(port, on_event).await
+}
+#[tauri::command]
 async fn esp_erase(port: String) -> UiResult<()> {
     esp::erase(port).await
 }
 #[tauri::command]
-async fn esp_backup(port: String, dest: String) -> UiResult<u32> {
-    esp::backup(port, dest).await
+async fn esp_backup(
+    port: String,
+    dest: String,
+    on_event: Channel<boardit_esp::flash::Progress>,
+) -> UiResult<u32> {
+    esp::backup(port, dest, on_event).await
 }
 #[tauri::command]
 fn esp_crashes(log: String) -> Vec<boardit_esp::panic::Crash> {
@@ -1525,6 +1536,7 @@ pub fn run() {
             esp_image,
             esp_flash,
             esp_erase,
+            esp_micropython,
             esp_backup,
             esp_crashes,
             esp_ota,

@@ -45,6 +45,9 @@ export function useJournal() {
   const running = useRef(new Map<string, Running>());
   const held = useRef<JournalLine[]>([]);
   const pausedRef = useRef(false);
+  /** Nodes being followed, as state so the toolbar updates when they change. */
+  const [following, setFollowing] = useState<string[]>([]);
+  const sync = useCallback(() => setFollowing([...running.current.keys()]), []);
 
   const push = useCallback((l: JournalLine[]) => {
     if (!l.length) return;
@@ -55,10 +58,14 @@ export function useJournal() {
     setLines((old) => [...old, ...l].slice(-KEEP));
   }, []);
 
-  const stop = useCallback((node: string) => {
-    running.current.get(node)?.stop();
-    running.current.delete(node);
-  }, []);
+  const stop = useCallback(
+    (node: string) => {
+      running.current.get(node)?.stop();
+      running.current.delete(node);
+      sync();
+    },
+    [sync],
+  );
 
   const start = useCallback(
     async (node: string, label: string, src: Source) => {
@@ -86,11 +93,13 @@ export function useJournal() {
             else if (m.type === "end" && !ended && m.error) note(m.error, true);
           });
           if (ended) void boardApi.stop(src.session, task).catch(() => {});
+          sync();
         } catch (e) {
           note(errorOf(e).message, true);
         }
       } else {
         running.current.set(node, { stop: () => espApi.close(src.port) });
+        sync();
         // A panic's backtrace: say in words what crashed, once it is all in.
         let recent = "";
         const explain = (chunk: string) => {
@@ -115,15 +124,21 @@ export function useJournal() {
         }
       }
     },
-    [push, stop],
+    [push, stop, sync],
   );
 
   const stopAll = useCallback(() => {
     for (const r of running.current.values()) r.stop();
     running.current.clear();
-  }, []);
+    sync();
+  }, [sync]);
 
   useEffect(() => stopAll, [stopAll]);
+
+  const clear = useCallback(() => {
+    held.current = [];
+    setLines([]);
+  }, []);
 
   const setPause = (p: boolean) => {
     pausedRef.current = p;
@@ -142,8 +157,8 @@ export function useJournal() {
     start,
     stop,
     stopAll,
-    clear: () => setLines([]),
-    nodes: () => [...running.current.keys()],
+    clear,
+    nodes: () => following,
   };
 }
 

@@ -469,7 +469,7 @@ export function DeployDialog(p: {
       await espApi.fsWrite(port, "/main.py", it.code);
       say(it.node, t("system.deploy.written", { file: "/main.py", where: port }));
       await p.journal.start(it.node, it.label, { kind: "serial", port });
-      await espApi.reset(port);
+      await espApi.softReboot(port);
       say(it.node, t("system.deploy.restarted"));
     } else if (r.kind === "mpNet" && it.target?.kind === "espNet") {
       await espApi.webreplPut(

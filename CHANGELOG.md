@@ -4,7 +4,8 @@
 
 - Deploy all now leaves the code running. For each Raspberry Pi it asks how: copy only, run now
   (until a reboot) or install as a systemd service that starts with the board; the choice is
-  remembered per node. A MicroPython ESP gets `main.py` and is restarted; an Arduino Uno sketch is
+  remembered per node. A MicroPython ESP gets `main.py` and is restarted with a soft reboot (it also
+  works on the chip's own USB, where the reset line does not reach EN); an Arduino Uno sketch is
   built and flashed with arduino-cli. An ESP can also be bound to its network address and get
   `main.py` over WebREPL.
 - Before anything is sent the board is checked: its model, whether I2C/SPI/1-Wire are on, whether
@@ -15,7 +16,7 @@
   the system's own `.venv`).
 - Journal tab: the output of every deployed node in one place (service logs from the Pi, the
   ESP's serial port with panics explained), with a filter, pause and save. An error marks its node
-  on the canvas.
+  on the canvas. Opening another system or deleting this one stops it and frees the port.
 - The inspector shows a deployed node's program: running or not, Stop, Restart, Logs, "Compare
   with the board" (finds files changed by hand), the difference with today's code and "Deploy
   this node".
@@ -44,8 +45,17 @@
   a stopped program has Start, a program's unit name keeps systems with non-Latin names apart,
   an open "Why" stays with its finding, and on an ESP's own USB the Flash tab reminds you to
   press RST if the program did not start again.
+- Install MicroPython in one click: the ESP tab finds the chip and, on an ESP32-S3, whether its
+  PSRAM is octal (from eFuse), downloads the newest stable build for it from micropython.org,
+  erases the flash and writes it at the right address, in one bootloader session.
+- Backup, erase and flash show what they are doing: the step, a progress bar (the backup is read
+  in pieces to report it, each still checked by MD5), the percentage and the seconds so far,
+  in the card the step was started from. A backup is offered in Documents, named after the
+  board and the date; a chosen file shows its name, the whole path in a tooltip. The flash
+  message names the chip (ESP32-S3, not esp32s3).
 - Fixed: the New System window squeezed the canvas into a strip when a system was open; it now
-  opens over it. Captions with a path or a count no longer show stray braces.
+  opens over it. Captions with a path or a count no longer show stray braces. Text fields grow
+  only downwards and stay inside their card; long paths in messages wrap.
 
 ## 0.1.3
 

@@ -459,7 +459,10 @@ pub async fn write_flash(
             flash::write(&name, addr, &data, &mut |p| {
                 let _ = on.send(p);
             })
-            .map(|i| i.name)
+            .map(|i| match i.chip {
+                EspChip::Other => i.name,
+                c => c.label().to_owned(),
+            })
             .map_err(|e| e.to_string())
         })
     })
@@ -473,14 +476,83 @@ pub async fn erase(name: String) -> UiResult<()> {
         .map_err(err("esp_flash"))
 }
 
-pub async fn backup(name: String, dest: String) -> UiResult<u32> {
+pub async fn backup(name: String, dest: String, on: Channel<flash::Progress>) -> UiResult<u32> {
     blocking(move || {
         without_link(&name, || {
-            flash::backup(&name, &PathBuf::from(&dest)).map_err(|e| e.to_string())
+            flash::backup(&name, &PathBuf::from(&dest), &mut |p| {
+                let _ = on.send(p);
+            })
+            .map_err(|e| e.to_string())
         })
     })
     .await
     .map_err(err("esp_flash"))
+}
+
+/// MicroPython onto the board in one step: the official image for its chip, downloaded from
+/// micropython.org, erased and written while the chip stays in its bootloader.
+pub async fn install_micropython(
+    name: String,
+    on: Channel<flash::Progress>,
+) -> UiResult<flash::Installed> {
+    blocking(move || {
+        without_link(&name, || {
+            let feed = on.clone();
+            flash::install_micropython(
+                &name,
+                &mut |b| tauri::async_runtime::block_on(download_micropython(b, &feed)),
+                &mut |p| {
+                    let _ = on.send(p);
+                },
+            )
+            .map_err(|e| e.to_string())
+        })
+    })
+    .await
+    .map_err(err("esp_flash"))
+}
+
+/// The newest stable image of `build` and its version; progress goes out as bytes downloaded.
+async fn download_micropython(
+    build: &boardit_esp::micropython::Build,
+    on: &Channel<flash::Progress>,
+) -> Result<(Vec<u8>, String), String> {
+    let net = |e: reqwest::Error| format!("micropython.org: {e}");
+    let client = reqwest::Client::builder()
+        .user_agent(concat!("BoardIt/", env!("CARGO_PKG_VERSION")))
+        .timeout(Duration::from_secs(120))
+        .build()
+        .map_err(net)?;
+    let page = client
+        .get(build.page())
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(net)?
+        .text()
+        .await
+        .map_err(net)?;
+    let (url, version) = boardit_esp::micropython::newest(&page, build).ok_or_else(|| {
+        format!(
+            "на {} не нашлось выпуска MicroPython для {}",
+            build.page(),
+            build.name()
+        )
+    })?;
+    let mut resp = client
+        .get(&url)
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(net)?;
+    let total = resp.content_length().unwrap_or(0) as usize;
+    let _ = on.send(flash::Progress::Start { addr: 0, total });
+    let mut data = Vec::with_capacity(total);
+    while let Some(chunk) = resp.chunk().await.map_err(net)? {
+        data.extend_from_slice(&chunk);
+        let _ = on.send(flash::Progress::Step { done: data.len() });
+    }
+    Ok((data, version))
 }
 
 pub fn crashes(log: &str) -> Vec<panic::Crash> {

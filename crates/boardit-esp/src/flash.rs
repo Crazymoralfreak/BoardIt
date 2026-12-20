@@ -48,8 +48,17 @@ pub struct ChipInfo {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum Progress {
-    Start { addr: u32, total: usize },
-    Step { done: usize },
+    /// A step of a longer job begins: `chip`, `download`, `erase`, `write`.
+    Stage {
+        step: &'static str,
+    },
+    Start {
+        addr: u32,
+        total: usize,
+    },
+    Step {
+        done: usize,
+    },
     Verifying,
     Done,
 }
@@ -151,11 +160,120 @@ pub fn erase(port: &str) -> Result<(), FlashError> {
     Ok(())
 }
 
-/// Copy the whole flash into `file` (a backup that [`write`] at 0 puts back).
-pub fn backup(port: &str, file: &Path) -> Result<u32, FlashError> {
+/// MicroPython that went onto the board.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Installed {
+    pub chip: EspChip,
+    /// `ESP32_GENERIC_S3-SPIRAM_OCT`.
+    pub build: String,
+    /// `v1.29.0`.
+    pub version: String,
+    /// The embedded PSRAM, when the chip says (ESP32-S3).
+    pub psram_mb: Option<u32>,
+}
+
+/// The official image for a build: its bytes and version. The download is the caller's.
+pub type Fetch<'a> =
+    dyn FnMut(&crate::micropython::Build) -> Result<(Vec<u8>, String), String> + 'a;
+
+/// Put MicroPython on the board in one bootloader session: find the chip (and on an ESP32-S3
+/// whether its PSRAM is octal), get the matching official image, erase the flash, write it at
+/// its address and restart.
+pub fn install_micropython(
+    port: &str,
+    fetch: &mut Fetch,
+    on: &mut dyn FnMut(Progress),
+) -> Result<Installed, FlashError> {
+    use crate::micropython::{S3_EFUSE_BLOCK1, build_for, s3_octal, s3_psram_mb};
+    on(Progress::Stage { step: "chip" });
+    let mut f = connect(port, Some(460_800))?;
+    let chip = chip_from(f.chip());
+    let psram_mb = if chip == EspChip::Esp32S3 {
+        let c = f.connection();
+        let w4 = c.read_reg(S3_EFUSE_BLOCK1 + 16)?;
+        let w5 = c.read_reg(S3_EFUSE_BLOCK1 + 20)?;
+        s3_psram_mb(w4, w5)
+    } else {
+        None
+    };
+    let build = build_for(chip, s3_octal(psram_mb)).ok_or_else(|| {
+        FlashError::Esp(format!(
+            "для {} на micropython.org нет готовой сборки MicroPython",
+            chip.label()
+        ))
+    })?;
+    on(Progress::Stage { step: "download" });
+    let (data, version) = fetch(&build).map_err(FlashError::Esp)?;
+    match crate::image::chip_of(&data) {
+        Some(img) if img == chip => {}
+        Some(img) => {
+            return Err(FlashError::WrongChip {
+                image: img.label().into(),
+                chip: chip.label().into(),
+            });
+        }
+        None => return Err(FlashError::NotImage),
+    }
+    on(Progress::Stage { step: "erase" });
+    f.erase_flash()?;
+    on(Progress::Stage { step: "write" });
+    f.write_bin_to_flash(build.addr, &data, &mut Report(on))?;
+    let _ = f.connection().reset();
+    Ok(Installed {
+        chip,
+        build: build.name(),
+        version,
+        psram_mb,
+    })
+}
+
+/// How much of the flash one read asks for: small enough to show progress, each piece is still
+/// checked against the chip's own MD5.
+const READ_PIECE: u32 = 256 * 1024;
+
+/// Copy the whole flash into `file` (a backup that [`write`] at 0 puts back). The flash is read
+/// in pieces so `on` hears how far it got; the file appears only once all of it is read.
+pub fn backup(port: &str, file: &Path, on: &mut dyn FnMut(Progress)) -> Result<u32, FlashError> {
     let mut f = connect(port, Some(460_800))?;
     let size = f.device_info()?.flash_size.size();
-    f.read_flash(0, size, 0x1000, 64, file.to_path_buf())?;
+    on(Progress::Start {
+        addr: 0,
+        total: size as usize,
+    });
+    let part = file.with_extension("part");
+    let mut data = Vec::with_capacity(size as usize);
+    let result = (|| {
+        for (offset, len) in pieces(size, READ_PIECE) {
+            f.read_flash(offset, len, 0x1000, 64, part.clone())?;
+            data.extend(std::fs::read(&part).map_err(|e| FlashError::Esp(e.to_string()))?);
+            on(Progress::Step { done: data.len() });
+        }
+        std::fs::write(file, &data).map_err(|e| FlashError::Esp(e.to_string()))
+    })();
+    let _ = std::fs::remove_file(&part);
     let _ = f.connection().reset();
+    result?;
+    on(Progress::Done);
     Ok(size)
+}
+
+/// `(offset, length)` of each piece that covers `size` bytes.
+fn pieces(size: u32, piece: u32) -> Vec<(u32, u32)> {
+    (0..size.div_ceil(piece))
+        .map(|i| (i * piece, piece.min(size - i * piece)))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pieces;
+
+    #[test]
+    fn pieces_cover_the_flash_once() {
+        assert_eq!(pieces(16 << 20, 256 << 10).len(), 64);
+        assert_eq!(pieces(600, 256), vec![(0, 256), (256, 256), (512, 88)]);
+        assert_eq!(pieces(512, 256), vec![(0, 256), (256, 256)]);
+        assert!(pieces(0, 256).is_empty());
+    }
 }
