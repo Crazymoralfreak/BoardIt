@@ -1421,6 +1421,7 @@ export function SystemPage({
                 <ProgramBox
                   key={selection.id}
                   sys={sys}
+                  resolve={(b) => resolveBinding(b) ?? b}
                   node={selection.id}
                   file={file}
                   session={(() => {

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorOf } from "../api";
 import { PasswordDialog, runConfirmed } from "../board/actions";
 import { boardApi } from "../board/api";
-import { espApi, type BuildEvent } from "../esp/api";
+import { espApi, type BuildEvent, type SavedEsp } from "../esp/api";
+import { useSavedEsp } from "../esp/saved";
 import { gpioApi } from "../gpio/api";
 import { useT } from "../i18n";
 import type { Session } from "../session";
@@ -126,6 +127,7 @@ export function DeployDialog(p: {
   onDone: (done: Deployed[], modes: Record<string, RunMode>) => void;
 }) {
   const { t, td } = useT();
+  const [savedEsp] = useSavedEsp();
   const [rows, setRows] = useState<Row[]>(() =>
     p.items.map((it) => {
       const kind = kindOf(it);
@@ -581,7 +583,7 @@ export function DeployDialog(p: {
               <div className="row wrap">
                 <b>{r.it.label}</b>
                 <span className="muted small">
-                  {targetText(r, t("system.deploy.boardOffline"))}
+                  {targetText(r, t("system.deploy.boardOffline"), savedEsp)}
                 </span>
                 {r.result && (
                   <span className={r.result.ok ? "ok-text" : "error-text"}>
@@ -766,11 +768,14 @@ export function needCommand(n: Need): string {
   }
 }
 
-function targetText(r: Row, offline: string) {
+function targetText(r: Row, offline: string, saved: SavedEsp[]) {
   const b = r.it.target;
   if (!b) return "";
   if (b.kind === "profile") return r.session ? r.session.info.title : offline;
-  if (b.kind === "espPort") return b.port;
+  if (b.kind === "espPort") {
+    const mine = b.board ? saved.find((x) => x.id === b.board) : undefined;
+    return mine ? `${mine.name} · ${b.port}` : b.port;
+  }
   return `${b.host}${b.port ? ":" + b.port : ""} (WebREPL)`;
 }
 
@@ -838,6 +843,8 @@ export async function sha256(text: string): Promise<string> {
 export function ProgramBox(p: {
   sys: System;
   node: string;
+  /** Where a target is now (a saved ESP may have moved to another port since). */
+  resolve?: (b: Binding) => Binding;
   file: string | null;
   session?: Session;
   tick: number;
@@ -944,7 +951,9 @@ export function ProgramBox(p: {
         const want = await sha256(last.code);
         setOnBoard(!r?.sha256 ? "missing" : r.sha256 === want ? "same" : "other");
       } else if (last.target.kind === "espPort") {
-        const out = await espApi.exec(last.target.port, "print(open('main.py').read(),end='')");
+        const at = p.resolve?.(last.target) ?? last.target;
+        const port = at.kind === "espPort" ? at.port : last.target.port;
+        const out = await espApi.exec(port, "print(open('main.py').read(),end='')");
         setOnBoard(out === last.code ? "same" : "other");
       }
     } catch (e) {

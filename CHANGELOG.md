@@ -38,8 +38,8 @@
   answer, the page shows how to enter the bootloader with BOOT and RST for this kind of board.
 - Questions and messages ("Open COM13?", "Delete…?") are BoardIt's own dialogs instead of the
   system boxes; reading the chip asks once instead of twice.
-- A System node can be bound to a saved ESP: Deploy all and the live status use the port that
-  board is on now.
+- A System node can be bound to a saved ESP: Deploy all, the live status and "Compare with the
+  board" use the port that board is on now, and the deploy window names the board.
 - From a test on real boards: the deploy window connects an offline Pi without leaving System,
   a stopped program has Start, a program's unit name keeps systems with non-Latin names apart,
   an open "Why" stays with its finding, and on an ESP's own USB the Flash tab reminds you to
