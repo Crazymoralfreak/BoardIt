@@ -626,6 +626,25 @@ async fn esp_build(
 }
 
 #[tauri::command]
+async fn esp_arduino_install(
+    kind: String,
+    name: String,
+    on_event: Channel<esp::BuildEvent>,
+) -> UiResult<()> {
+    esp::arduino_install(kind, name, on_event).await
+}
+#[tauri::command]
+async fn esp_webrepl_put(
+    host: String,
+    port: Option<u16>,
+    password: String,
+    path: String,
+    text: String,
+) -> UiResult<()> {
+    esp::webrepl_put(host, port, password, path, text).await
+}
+
+#[tauri::command]
 fn integrations_secret_has(name: String) -> bool {
     integrations::secret(&name).is_some()
 }
@@ -1449,6 +1468,7 @@ pub fn run() {
             system::system_deploy_record,
             system::system_deploys,
             system::system_check,
+            system::system_fix,
             system::system_code,
             system::system_code_folder,
             system::system_open_vscode,
@@ -1489,6 +1509,8 @@ pub fn run() {
             esp_ota,
             esp_project,
             esp_build,
+            esp_arduino_install,
+            esp_webrepl_put,
             board_exec,
             vgpio_press,
             vgpio_outputs,

@@ -493,12 +493,22 @@ pub async fn run_build(
     if let Some(p) = &upload_port {
         close(p);
     }
+    stream(prog, args, path, on).await
+}
+
+/// Runs a tool and sends its output line by line, then whether it worked.
+async fn stream(
+    prog: PathBuf,
+    args: Vec<String>,
+    dir: PathBuf,
+    on: Channel<BuildEvent>,
+) -> UiResult<()> {
     let _ = on.send(BuildEvent::Line {
         data: format!("$ {} {}", prog.display(), args.join(" ")),
     });
     let mut cmd = tokio::process::Command::new(&prog);
     cmd.args(&args)
-        .current_dir(&path)
+        .current_dir(&dir)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -528,6 +538,46 @@ pub async fn run_build(
         problems: build::problems(&log),
     });
     Ok(())
+}
+
+/// `arduino-cli core install <core>` or `arduino-cli lib install <lib>` on this computer.
+pub async fn arduino_install(kind: String, name: String, on: Channel<BuildEvent>) -> UiResult<()> {
+    let ok = !name.is_empty()
+        && name.len() <= 100
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || ":_.- ".contains(c));
+    if !ok || !matches!(kind.as_str(), "core" | "lib") {
+        return Err(UiError::new("arduino_install", format!("{kind} {name}")));
+    }
+    let cli = build::tools()
+        .arduino_cli
+        .ok_or_else(|| UiError::new("no_arduino_cli", "arduino-cli"))?;
+    let mut args = vec![kind, "install".into()];
+    args.push(name);
+    stream(cli, args, std::env::temp_dir(), on).await
+}
+
+/// Writes `text` to `path` on a MicroPython ESP over WebREPL and restarts its program.
+pub async fn webrepl_put(
+    host: String,
+    port: Option<u16>,
+    password: String,
+    path: String,
+    text: String,
+) -> UiResult<()> {
+    blocking(move || {
+        boardit_esp::webrepl::deploy(
+            &host,
+            port.unwrap_or(boardit_esp::webrepl::PORT),
+            &password,
+            path.trim_start_matches('/'),
+            text.as_bytes(),
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| UiError::new("esp_webrepl", e))
 }
 
 #[cfg(test)]

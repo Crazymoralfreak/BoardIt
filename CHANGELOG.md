@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.1.4
+
+- Deploy all now leaves the code running. For each Raspberry Pi it asks how: copy only, run now
+  (until a reboot) or install as a systemd service that starts with the board; the choice is
+  remembered per node. A MicroPython ESP gets `main.py` and is restarted; an Arduino Uno sketch is
+  built and flashed with arduino-cli. An ESP can also be bound to its network address and get
+  `main.py` over WebREPL.
+- Before anything is sent the board is checked: its model, whether I2C/SPI/1-Wire are on, whether
+  the I2C sensors answer, whether another program holds the GPIO, whether the ESP port is there.
+  Errors need an explicit "deploy anyway".
+- What a program needs (Python libraries, MicroPython modules, Arduino core and libraries) is
+  read from its code; what is missing is listed and installed only when you tick it (Python into
+  the system's own `.venv`).
+- Journal tab: the output of every deployed node in one place (service logs from the Pi, the
+  ESP's serial port with panics explained), with a filter, pause and save. An error marks its node
+  on the canvas.
+- The inspector shows a deployed node's program: running or not, Stop, Restart, Logs, "Compare
+  with the board" (finds files changed by hand), the difference with today's code and "Deploy
+  this node".
+- Mini-guides: how to deploy to a Pi, how to flash an ESP or Arduino, how to check before
+  deploying, safety, connecting a board. A "?" next to the actions opens them on the side; all of
+  them are in Lessons and in "⋯ → Guides". The safety guide opens once before the first deploy.
+- Checks: each finding has "Why" and a link to its guide; missing ground or supply wires, I2C on
+  the wrong pins, unsafe ESP pins and 5 V into a 3.3 V pin have a "Fix" button (with undo).
+- Build mode ends with a pre-power checklist made from the circuit (polarity, divider, relay
+  supply, flyback diodes, common ground with a 12 V supply); Deploy all reminds you if it is not
+  done.
+- A five-step tour of the System page for newcomers (again from Lessons).
+- Fixed: the New System window squeezed the canvas into a strip when a system was open; it now
+  opens over it. Captions with a path or a count no longer show stray braces.
+
 ## 0.1.3
 
 - System panel: drag the splitter above the bottom panel (double-click folds it), or open it to

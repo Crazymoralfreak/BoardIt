@@ -14,7 +14,13 @@ const errors: string[] = [];
 /** Collect script errors from the very start, before React renders. */
 export function watchErrors() {
   window.addEventListener("error", (e) => errors.push(String(e.message || e.error)));
-  window.addEventListener("unhandledrejection", (e) => errors.push(String(e.reason)));
+  window.addEventListener("unhandledrejection", (e) =>
+    errors.push(
+      e.reason && typeof e.reason === "object" && !(e.reason instanceof Error)
+        ? JSON.stringify(e.reason)
+        : String(e.reason),
+    ),
+  );
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -135,6 +141,24 @@ export async function runSmoke() {
     await waitFor(() => document.querySelector(".sys-node.on"), 10_000);
     const stop = button([`■ ${en.system.sim.stop}`, `■ ${ru.system.sim.stop}`]);
     stop?.click();
+  });
+  await check("a guide opens beside the canvas, and the tour can be skipped", async () => {
+    // A fresh app shows the newcomer tour once (not again where it was already seen).
+    if (!localStorage.getItem("boardit.tour.system")) throw new Error("the tour never came");
+    const tour = await waitFor(() => document.querySelector(".tour"), 2_000).catch(() => null);
+    if (tour) {
+      document.querySelector<HTMLButtonElement>(".tour .link")?.click();
+      await waitFor(() => !document.querySelector(".tour"), 5_000);
+    }
+    const help = await waitFor(
+      () => document.querySelector<HTMLButtonElement>(".guide-btn"),
+      5_000,
+    );
+    help.click();
+    const panel = await waitFor(() => document.querySelector(".guide-panel"), 5_000);
+    if (!panel.querySelector(".guide-careful li")) throw new Error("the guide has no precautions");
+    panel.querySelector<HTMLButtonElement>(".row .link")?.click();
+    await waitFor(() => !document.querySelector(".guide-panel"), 5_000);
   });
   await check("no script errors", () => {
     if (errors.length) throw new Error(errors.slice(0, 5).join(" | "));

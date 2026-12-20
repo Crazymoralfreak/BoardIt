@@ -1,0 +1,50 @@
+import type { GuideId } from "./guides";
+
+/**
+ * For each finding of the checks: the guide that explains it, and whether "Fix" can repair it.
+ * The "why" text is in i18n under `system.why.<code>`.
+ * Keep the codes in step with `crates/boardit-system/src/check.rs` and `fix.rs` (a test checks).
+ */
+export const FINDING_HELP: Record<string, { guide: GuideId; fix?: true }> = {
+  unknown_part: { guide: "check" },
+  bad_wire: { guide: "check" },
+  short: { guide: "safety" },
+  mixed_sources: { guide: "safety" },
+  overvoltage_pin: { guide: "safety", fix: true },
+  pullup_5v: { guide: "safety" },
+  two_outputs: { guide: "safety" },
+  output_to_rail: { guide: "safety" },
+  load_on_gpio: { guide: "safety" },
+  analog_no_adc: { guide: "check" },
+  pixels_level: { guide: "safety" },
+  no_power: { guide: "safety", fix: true },
+  overvoltage_supply: { guide: "safety" },
+  undervoltage_supply: { guide: "safety" },
+  no_ground: { guide: "safety", fix: true },
+  no_common_ground: { guide: "safety", fix: true },
+  unwired: { guide: "check" },
+  i2c_no_controller: { guide: "check" },
+  i2c_wrong_pin: { guide: "check", fix: true },
+  i2c_conflict: { guide: "check" },
+  pin_current: { guide: "safety" },
+  total_current: { guide: "safety" },
+  rail_budget: { guide: "safety" },
+  psu_budget: { guide: "safety" },
+  battery_runtime: { guide: "safety" },
+  esp_flash_pin: { guide: "flashEsp", fix: true },
+  esp_strapping: { guide: "flashEsp", fix: true },
+  esp_input_only: { guide: "flashEsp", fix: true },
+  esp_usb_pin: { guide: "flashEsp", fix: true },
+  esp_console_pin: { guide: "flashEsp" },
+  rule_no_node: { guide: "check" },
+  rule_not_controller: { guide: "check" },
+  rule_pin_unwired: { guide: "check" },
+  rule_bad_pin: { guide: "check" },
+  no_network: { guide: "check" },
+  mqtt_no_broker: { guide: "check" },
+  sensor_missing: { guide: "check" },
+  sensor_quantity: { guide: "check" },
+  sensor_not_wired: { guide: "check" },
+  send_no_link: { guide: "check" },
+  value_no_target: { guide: "check" },
+};

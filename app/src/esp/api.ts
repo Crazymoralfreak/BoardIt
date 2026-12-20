@@ -139,6 +139,12 @@ export const espApi = {
     uploadPort: string | null,
     on: (e: BuildEvent) => void,
   ) => invoke<void>("esp_build", { dir, fqbn, uploadPort, onEvent: channel(on) }),
+  /** `arduino-cli core install` / `lib install` on this computer. */
+  arduinoInstall: (kind: "core" | "lib", name: string, on: (e: BuildEvent) => void) =>
+    invoke<void>("esp_arduino_install", { kind, name, onEvent: channel(on) }),
+  /** Writes a file on a MicroPython ESP over WebREPL and restarts its program. */
+  webreplPut: (host: string, port: number | null, password: string, path: string, text: string) =>
+    invoke<void>("esp_webrepl_put", { host, port, password, path, text }),
 };
 
 export const hex = (n: number) => "0x" + n.toString(16);

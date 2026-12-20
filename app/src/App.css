@@ -2810,6 +2810,7 @@ input.narrow {
 
 /* ---------- System canvas ---------- */
 .sys-page {
+  position: relative;
   --wire-5v: #e5484d;
   --wire-3v3: #e8890c;
   --wire-ground: #57606a;
@@ -3561,8 +3562,16 @@ input.narrow {
   flex-wrap: wrap;
   margin: 3px 0;
 }
+/* The picker lies over the workbench, so the canvas keeps its size underneath. */
+.sys-new-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  overflow: auto;
+  background: var(--bg);
+}
 .sys-new {
-  max-width: 760px;
+  max-width: 980px;
   margin: 24px auto;
   padding: 0 16px;
 }
@@ -3853,4 +3862,310 @@ input.narrow {
 .sys-deploy-item {
   font-size: 12px;
   margin-left: 12px;
+}
+
+/* ---------- Guides ---------- */
+button.guide-btn {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--muted);
+  flex: none;
+}
+button.guide-btn:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.sys-body {
+  position: relative;
+}
+.sys-body.with-guide {
+  grid-template-columns: 190px 1fr 290px 340px;
+}
+.guide-panel {
+  /* Above a dialog's backdrop, so a guide stays readable while the dialog is open. */
+  position: relative;
+  z-index: 11;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 14px 16px;
+  border-left: 1px solid var(--border);
+  background: var(--panel);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.guide-panel h3 {
+  margin: 0;
+  flex: 1;
+  font-size: 15px;
+}
+.guide-panel h4 {
+  margin: 14px 0 4px;
+  font-size: 13px;
+}
+.guide-panel ol,
+.guide-panel ul {
+  margin: 0;
+  padding-left: 20px;
+}
+.guide-panel li + li {
+  margin-top: 5px;
+}
+.guide-careful {
+  margin-top: 12px;
+  padding: 2px 10px 10px;
+  border: 1px solid color-mix(in srgb, var(--warn) 50%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+}
+.guide-careful h4 {
+  color: var(--warn);
+}
+.guide-panel .link + .link {
+  margin-left: 8px;
+}
+@media (max-width: 1280px) {
+  .sys-body.with-guide {
+    grid-template-columns: 190px 1fr 290px;
+  }
+  .guide-panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(340px, 90%);
+    z-index: 20;
+    box-shadow: -6px 0 18px rgb(0 0 0 / 0.18);
+  }
+}
+.guide-section {
+  margin-bottom: 12px;
+}
+.guide-section h4 {
+  margin: 0 0 2px;
+}
+.guide-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.guide-list li + li {
+  margin-top: 3px;
+}
+
+/* ---------- Deploy window ---------- */
+.modal.sys-deploy {
+  width: min(720px, 94vw);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+}
+.modal.sys-deploy > .row:first-child h2 {
+  flex: 1;
+}
+.sys-deploy-rows {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+}
+.sys-deploy-rows > li {
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.sys-deploy-rows > li.skipped {
+  opacity: 0.7;
+}
+.sys-deploy-rows .row b {
+  margin-right: 4px;
+}
+.sys-deploy-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 6px;
+}
+.sys-deploy-rows .small {
+  margin: 4px 0 0;
+}
+.sys-checks {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  font-size: 13px;
+}
+.sys-checks li {
+  margin: 2px 0;
+}
+.sys-checks li.ok {
+  color: var(--ok);
+}
+.sys-checks li.warn {
+  color: var(--warn);
+}
+.sys-checks li.bad {
+  color: var(--bad);
+}
+.sys-checks .link {
+  margin-left: 6px;
+}
+.sys-needs {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.sys-needs ul {
+  margin: 2px 0 4px;
+  padding-left: 18px;
+}
+.sys-deploy-log {
+  max-height: 160px;
+  overflow: auto;
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--bg);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ---------- Journal ---------- */
+.sys-journal {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: 6px;
+}
+.sys-journal-lines {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  font-family: var(--mono, ui-monospace, Consolas, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.sys-journal-lines > div {
+  display: flex;
+  gap: 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.sys-journal-lines > div.bad {
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 8%, transparent);
+}
+.sys-journal-lines time {
+  color: var(--muted);
+  flex: none;
+}
+.sys-journal-lines .link {
+  flex: none;
+  font: inherit;
+  font-weight: 600;
+}
+
+/* ---------- A node's program ---------- */
+.sys-program {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.sys-program h4 {
+  margin: 0 0 4px;
+}
+.sys-program .notice {
+  margin: 4px 0;
+  padding: 4px 8px;
+}
+.sys-program .sys-diff {
+  max-height: 200px;
+  overflow: auto;
+  font-size: 11px;
+}
+.field.narrow input {
+  width: 80px;
+}
+
+/* ---------- Findings: why, guide, fix ---------- */
+.sys-finding-actions {
+  display: inline-flex;
+  gap: 10px;
+  margin-left: 10px;
+  align-items: center;
+}
+.sys-finding-actions button.small {
+  padding: 1px 8px;
+  font-size: 12px;
+}
+.sys-why {
+  margin: 4px 0 2px 24px;
+  color: var(--fg);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+/* ---------- Pre-power checklist ---------- */
+.sys-checklist {
+  margin-top: 14px;
+  padding: 8px 12px 10px;
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border));
+  border-radius: 8px;
+}
+.sys-checklist h4 {
+  margin: 0;
+  flex: 1;
+}
+.sys-checklist ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.sys-checklist li + li {
+  margin-top: 4px;
+}
+.sys-checklist .check {
+  align-items: flex-start;
+}
+.sys-checklist .check input {
+  margin-top: 3px;
+}
+
+/* ---------- Newcomer tour ---------- */
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+}
+.tour-hole {
+  position: fixed;
+  border-radius: 8px;
+  box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.55);
+  outline: 2px solid var(--accent);
+  pointer-events: none;
+  transition: all 0.2s ease;
+}
+.tour-card {
+  position: fixed;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.3);
+}
+.tour-card h3 {
+  margin: 0 0 6px;
+}
+.tour-card p {
+  margin: 0 0 10px;
+  line-height: 1.45;
+}
+.tour-card .muted.small {
+  margin-bottom: 4px;
 }

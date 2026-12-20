@@ -28,12 +28,179 @@ pub struct Program {
     pub edited: bool,
     /// The canvas makes a different program than the one the edit started from.
     pub stale: bool,
+    /// The Arduino board to build the sketch for (`arduino-cli --fqbn`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fqbn: Option<String>,
+    /// What `code` needs on the board or on this computer to run.
+    pub needs: Vec<Need>,
+}
+
+/// One thing a program needs: a package, a library, a core.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "camelCase")]
+pub struct Need {
+    /// "pip" or "apt" (a Pi), "mip" (MicroPython), "lib" or "core" (arduino-cli),
+    /// "unknown" (a module BoardIt does not know how to get).
+    pub kind: &'static str,
+    /// What to install: a package, a library, a core.
+    pub name: String,
+    /// The module or header that asked for it.
+    pub module: String,
+}
+
+/// Board part → arduino-cli FQBN.
+pub fn fqbn(part: &str) -> Option<&'static str> {
+    match part {
+        "arduino-uno" => Some("arduino:avr:uno"),
+        _ => None,
+    }
+}
+
+/// Modules that come with the language itself.
+const PY_BUILTIN: &[&str] = &[
+    "time",
+    "glob",
+    "json",
+    "os",
+    "sys",
+    "math",
+    "random",
+    "threading",
+    "datetime",
+    "signal",
+    "subprocess",
+    "re",
+    "socket",
+    "struct",
+    "collections",
+    "statistics",
+    "pathlib",
+    "logging",
+];
+const MICRO_BUILTIN: &[&str] = &[
+    "machine",
+    "time",
+    "network",
+    "neopixel",
+    "dht",
+    "onewire",
+    "ds18x20",
+    "json",
+    "gc",
+    "os",
+    "sys",
+    "math",
+    "random",
+    "struct",
+    "binascii",
+    "esp",
+    "esp32",
+    "rp2",
+    "select",
+    "socket",
+    "urequests",
+    "requests",
+    "mip",
+];
+/// Python module on a Pi → (how, package).
+const PY_PACKAGES: &[(&str, &str, &str)] = &[
+    ("gpiozero", "apt", "python3-gpiozero"),
+    ("lgpio", "apt", "python3-lgpio"),
+    ("smbus2", "pip", "smbus2"),
+    ("bme280", "pip", "RPi.bme280"),
+    ("paho", "pip", "paho-mqtt"),
+    ("mfrc522", "pip", "mfrc522"),
+    ("luma", "pip", "luma.oled"),
+    ("serial", "pip", "pyserial"),
+];
+/// MicroPython module → mip package.
+const MIP_PACKAGES: &[(&str, &str)] = &[("umqtt", "umqtt.simple"), ("ssd1306", "ssd1306")];
+/// Arduino header → arduino-cli library.
+const ARDUINO_LIBS: &[(&str, &str)] = &[("Servo.h", "Servo")];
+/// Headers that come with every Arduino core.
+const ARDUINO_BUILTIN: &[&str] = &[
+    "Arduino.h",
+    "Wire.h",
+    "SPI.h",
+    "EEPROM.h",
+    "SoftwareSerial.h",
+];
+
+/// What a program needs, read from its own imports and includes, so a hand-edited program
+/// is covered too.
+pub fn needs(lang: &str, code: &str, fqbn: Option<&str>) -> Vec<Need> {
+    let mut out = BTreeSet::new();
+    let mut add = |kind: &'static str, name: &str, module: &str| {
+        out.insert(Need {
+            kind,
+            name: name.to_owned(),
+            module: module.to_owned(),
+        });
+    };
+    for line in code.lines() {
+        let l = line.trim_start();
+        if l.starts_with('#') && lang != "arduino" {
+            continue;
+        }
+        if lang == "arduino" {
+            if let Some(h) = l
+                .strip_prefix("#include <")
+                .and_then(|r| r.split('>').next())
+            {
+                if ARDUINO_BUILTIN.contains(&h) {
+                    continue;
+                }
+                match ARDUINO_LIBS.iter().find(|(m, _)| *m == h) {
+                    Some((_, lib)) => add("lib", lib, h),
+                    None => add("unknown", h, h),
+                }
+            }
+            continue;
+        }
+        let module = if let Some(r) = l.strip_prefix("from ") {
+            r.split_whitespace().next()
+        } else if let Some(r) = l.strip_prefix("import ") {
+            Some(r.split('#').next().unwrap_or(r))
+        } else {
+            None
+        };
+        let Some(module) = module else { continue };
+        for m in module.split(',') {
+            let m = m.split_whitespace().next().unwrap_or("");
+            let top = m.split('.').next().unwrap_or("");
+            if top.is_empty() || !top.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                continue;
+            }
+            if lang == "micropython" {
+                if MICRO_BUILTIN.contains(&top) {
+                    continue;
+                }
+                match MIP_PACKAGES.iter().find(|(k, _)| *k == top) {
+                    Some((_, pkg)) => add("mip", pkg, top),
+                    None => add("unknown", top, top),
+                }
+            } else {
+                if PY_BUILTIN.contains(&top) {
+                    continue;
+                }
+                match PY_PACKAGES.iter().find(|(k, _, _)| *k == top) {
+                    Some((_, how, pkg)) => add(how, pkg, top),
+                    None => add("unknown", top, top),
+                }
+            }
+        }
+    }
+    if let Some(core) = fqbn.and_then(|f| f.rsplit_once(':')).map(|(c, _)| c) {
+        add("core", core, core);
+    }
+    out.into_iter().collect()
 }
 
 struct Plan {
     name: String,
     label: String,
     lang: String,
+    fqbn: Option<&'static str>,
     /// Pin id → (number in code, comment).
     inputs: BTreeMap<String, (String, String, bool)>,
     outputs: BTreeMap<String, (String, String)>,
@@ -104,6 +271,7 @@ fn plan(sys: &System, lib: &[PartDef], node: &str) -> Result<Plan, String> {
         name: sys.name.clone(),
         label: n.label.clone(),
         lang: ctl.lang.clone(),
+        fqbn: fqbn(&def.id),
         inputs: BTreeMap::new(),
         outputs: BTreeMap::new(),
         pwms: BTreeMap::new(),
@@ -417,6 +585,7 @@ pub fn generate_all(sys: &System, lib: &[PartDef]) -> Vec<Program> {
                 p.edited = true;
                 p.stale = !e.base.is_empty() && e.base != p.generated;
                 p.code = e.text.clone();
+                p.needs = needs(&p.lang, &p.code, p.fqbn.as_deref());
             }
             p
         })
@@ -448,6 +617,8 @@ pub fn generate(sys: &System, lib: &[PartDef], node: &str) -> Result<Program, St
         lang: p.lang.clone(),
         file,
         generated: code.clone(),
+        needs: needs(&p.lang, &code, p.fqbn),
+        fqbn: p.fqbn.map(str::to_owned),
         code,
         edited: false,
         stale: false,

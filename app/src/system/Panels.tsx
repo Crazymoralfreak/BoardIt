@@ -19,14 +19,20 @@ import {
   type System,
 } from "./api";
 import { LESSONS } from "./lessons";
+import { GuideButton, GuideList } from "./GuidePanel";
+import type { GuideId } from "./guides";
+import { JournalView, type JournalApi } from "./Journal";
+import { FINDING_HELP } from "./findingHelp";
 
-export type PanelTab = "checks" | "sim" | "code" | "build" | "bom" | "versions" | "lessons";
+export type PanelTab =
+  "checks" | "sim" | "journal" | "code" | "build" | "bom" | "versions" | "lessons";
 /** The bottom panel: its own height, only the tab row, or the whole canvas area. */
 export type PanelSize = "normal" | "min" | "max";
 const MIN_H = 96;
 export const PANEL_TABS: PanelTab[] = [
   "checks",
   "sim",
+  "journal",
   "code",
   "build",
   "bom",
@@ -64,9 +70,67 @@ interface Props {
   /** Saves a change as one undo step. */
   onChange: (s: System) => void;
   drawing: () => string | null;
+  journal: JournalApi;
+  onGuide: (id: GuideId) => void;
+  onFix: (f: Finding) => void;
+  onTour: () => void;
 }
 
+/** The guide that explains each tab. */
+const TAB_GUIDE: Record<PanelTab, GuideId> = {
+  checks: "check",
+  sim: "check",
+  journal: "deployPi",
+  code: "deployPi",
+  build: "safety",
+  bom: "safety",
+  versions: "deployPi",
+  lessons: "connect",
+};
+
 const ICON = { error: "⛔", warning: "⚠", info: "ℹ" } as const;
+
+/** A finding with its "why", its guide and, where one is safe, a fix. */
+function FindingRow({
+  f,
+  ru,
+  editable,
+  onFocus,
+  onGuide,
+  onFix,
+}: {
+  f: Finding;
+  ru: boolean;
+  editable: boolean;
+  onFocus: (node: string) => void;
+  onGuide: (id: GuideId) => void;
+  onFix: (f: Finding) => void;
+}) {
+  const { t, td } = useT();
+  const [why, setWhy] = useState(false);
+  const help = FINDING_HELP[f.code];
+  return (
+    <li className={`level-${f.level}`} onClick={() => f.nodes[0] && onFocus(f.nodes[0])}>
+      <span className="sys-icon">{ICON[f.level]}</span> {ru ? f.ru : f.en}
+      {help && (
+        <span className="sys-finding-actions" onClick={(e) => e.stopPropagation()}>
+          <button className="link" aria-expanded={why} onClick={() => setWhy(!why)}>
+            {t("system.why.title")}
+          </button>
+          <button className="link" onClick={() => onGuide(help.guide)}>
+            {t("guides.more")}
+          </button>
+          {help.fix && editable && (
+            <button className="small" onClick={() => onFix(f)}>
+              {t("system.why.fix")}
+            </button>
+          )}
+        </span>
+      )}
+      {why && help && <p className="sys-why">{td(`system.why.${f.code}`)}</p>}
+    </li>
+  );
+}
 
 export function Panels(p: Props) {
   const { t, td, language } = useT();
@@ -142,10 +206,14 @@ export function Panels(p: Props) {
                   </span>
                 ) : null}
                 {k === "sim" && p.simRunning ? <span className="sys-count ok">●</span> : null}
+                {k === "journal" && p.journal.lines.some((l) => l.bad) ? (
+                  <span className="sys-count bad">!</span>
+                ) : null}
               </button>
             ),
           }))}
         />
+        <GuideButton id={TAB_GUIDE[p.tab]} onOpen={p.onGuide} />
         <button
           className="ghost icon"
           title={p.size === "min" ? t("system.panel.expand") : t("system.panel.collapse")}
@@ -169,17 +237,20 @@ export function Panels(p: Props) {
           <ul className="sys-findings">
             {p.findings.length === 0 && <li className="ok-text">{t("system.checks.clean")}</li>}
             {p.findings.map((f, i) => (
-              <li
+              <FindingRow
                 key={i}
-                className={`level-${f.level}`}
-                onClick={() => f.nodes[0] && p.onFocus(f.nodes[0])}
-              >
-                <span className="sys-icon">{ICON[f.level]}</span> {ru ? f.ru : f.en}
-              </li>
+                f={f}
+                ru={ru}
+                editable={p.editable}
+                onFocus={p.onFocus}
+                onGuide={p.onGuide}
+                onFix={p.onFix}
+              />
             ))}
           </ul>
         )}
         {p.tab === "sim" && <Timeline {...p} />}
+        {p.tab === "journal" && <JournalView journal={p.journal} onShowNode={p.onFocus} />}
         {p.tab === "code" && (
           <Code
             sys={p.sys}
@@ -200,6 +271,7 @@ export function Panels(p: Props) {
             drawing={p.drawing}
             liveI2c={p.liveI2c}
             canLiveI2c={p.canLiveI2c}
+            findings={p.findings}
           />
         )}
         {p.tab === "bom" && <Bom sys={p.sys} name={p.sys.name} />}
@@ -209,7 +281,19 @@ export function Panels(p: Props) {
             <Deploys file={p.file} sys={p.sys} tick={p.deployTick} onRedeploy={p.onRedeploy} />
           </>
         )}
-        {p.tab === "lessons" && <Lessons sys={p.sys} defs={p.defs} findings={p.findings} />}
+        {p.tab === "lessons" && (
+          <>
+            <section className="guide-section">
+              <h4>{t("guides.list")}</h4>
+              <p className="muted small">{t("guides.listHint")}</p>
+              <GuideList onOpen={p.onGuide} />
+              <button className="link" onClick={p.onTour}>
+                {t("tour.again")}
+              </button>
+            </section>
+            <Lessons sys={p.sys} defs={p.defs} findings={p.findings} />
+          </>
+        )}
       </div>
     </div>
   );
@@ -360,7 +444,7 @@ function Code({
       if (where === "remote" && remote) await systemApi.openVscode(remote.folder, remote.host);
       else {
         flush();
-        const dir = await systemApi.codeFolder(file, sysRef.current);
+        const dir = (await systemApi.codeFolder(file, sysRef.current)).root;
         await systemApi.openVscode(dir, null);
         setNote(t("system.code.vsOpened", { path: dir }));
       }
@@ -697,7 +781,11 @@ function Deploys({
                 <div key={it.node} className="sys-deploy-item">
                   <span className={it.ok ? "ok-text" : "error-text"}>{it.ok ? "✓" : "✕"}</span>{" "}
                   {it.label} →{" "}
-                  {it.target.kind === "espPort" ? it.target.port : t("system.deploy.board")}{" "}
+                  {it.target.kind === "espPort"
+                    ? it.target.port
+                    : it.target.kind === "espNet"
+                      ? it.target.host
+                      : t("system.deploy.board")}{" "}
                   <code>{it.file}</code>
                   {it.error && <span className="error-text"> — {it.error}</span>}{" "}
                   <button className="link" onClick={() => void show(d.stamp, it.node)}>

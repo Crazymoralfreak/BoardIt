@@ -7,7 +7,10 @@ export interface End {
   node: string;
   pin: string;
 }
-export type Binding = { kind: "profile"; id: string } | { kind: "espPort"; port: string };
+export type Binding =
+  | { kind: "profile"; id: string }
+  | { kind: "espPort"; port: string }
+  | { kind: "espNet"; host: string; port?: number };
 export interface SysNode {
   id: string;
   part: string;
@@ -93,7 +96,14 @@ export interface System {
   sim?: SimSetup;
   /** Wires ticked off in the assembly mode. */
   built?: string[];
+  /** How each board node's program was last started on deploy. */
+  deploy?: Record<string, RunMode>;
+  /** Pre-power checklist items ticked off. */
+  checked?: string[];
 }
+
+/** How a deployed program starts: on a Pi copy / run / service; MicroPython file; sketch flash. */
+export type RunMode = "copy" | "run" | "service" | "file" | "flash";
 
 export type Scenario =
   | { kind: "line"; from: number; to: number; ms: number }
@@ -210,6 +220,15 @@ export interface Program {
   edited: boolean;
   /** The canvas now makes a different program than the one the edit started from. */
   stale: boolean;
+  /** arduino-cli board for a sketch. */
+  fqbn?: string;
+  /** What the program needs installed to run. */
+  needs: Need[];
+}
+export interface Need {
+  kind: "pip" | "apt" | "mip" | "lib" | "core" | "unknown";
+  name: string;
+  module: string;
 }
 export interface BomLine {
   part: string;
@@ -259,6 +278,7 @@ export interface Deployed {
   target: Binding;
   file: string;
   code: string;
+  run?: RunMode;
   ok: boolean;
   error?: string;
 }
@@ -288,8 +308,13 @@ export const systemApi = {
     }),
   check: (system: System) => invoke<Finding[]>("system_check", { system }),
   code: (system: System) => invoke<Program[]>("system_code", { system }),
+  fix: (system: System, f: Finding) =>
+    invoke<System>("system_fix", { system, code: f.code, nodes: f.nodes, pins: f.pins }),
   codeFolder: (file: string, system: System) =>
-    invoke<string>("system_code_folder", { file, system }),
+    invoke<{ root: string; nodes: Record<string, string> }>("system_code_folder", {
+      file,
+      system,
+    }),
   openVscode: (path: string, remote: string | null) =>
     invoke<void>("system_open_vscode", { path, remote }),
   bom: (system: System, russian: boolean) =>

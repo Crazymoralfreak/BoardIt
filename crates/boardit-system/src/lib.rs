@@ -14,6 +14,7 @@ pub mod bom;
 pub mod check;
 pub mod codegen;
 pub mod edit;
+pub mod fix;
 pub mod model;
 pub mod nets;
 pub mod parts;

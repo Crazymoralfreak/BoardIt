@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useT } from "../i18n";
 import type {
   Action,
@@ -52,6 +52,8 @@ interface Props {
   onScan: (node: string) => void;
   onAddFound: (board: string, part: string, addr: number) => void;
   onOpenBoard: (node: string) => void;
+  /** The node's deployed program (status, stop, compare), under its binding. */
+  program?: ReactNode;
 }
 
 const WIRE_COLORS = ["", "#e5484d", "#f59e0b", "#3b82f6", "#10b981", "#8b5cf6", "#6b7280"];
@@ -65,7 +67,7 @@ export function Inspector(p: Props) {
 
   if (!sel) {
     return (
-      <div className="sys-inspector muted small">
+      <div className="sys-inspector muted small" data-tour="inspector">
         <p>{t("system.inspector.empty")}</p>
         <p>{t("system.inspector.howWire")}</p>
         <p>{t("system.inspector.howLink")}</p>
@@ -86,7 +88,7 @@ export function Inspector(p: Props) {
       ["bottom", "⤓"],
     ];
     return (
-      <div className="sys-inspector">
+      <div className="sys-inspector" data-tour="inspector">
         <h3>{t("system.multi.title", { n: ids.length })}</h3>
         <p className="small">{ids.map(label).join(", ")}</p>
         <h4>{t("system.multi.align")}</h4>
@@ -141,7 +143,7 @@ export function Inspector(p: Props) {
     const w = p.sys.wires.find((x) => x.id === sel.id);
     if (!w) return null;
     return (
-      <div className="sys-inspector">
+      <div className="sys-inspector" data-tour="inspector">
         <h3>{t("system.inspector.wire")}</h3>
         <p>
           {label(w.a.node)}.{w.a.pin} ⟷ {label(w.b.node)}.{w.b.pin}
@@ -207,7 +209,7 @@ export function Inspector(p: Props) {
         links: p.sys.links.map((x) => (x.id === l.id ? { ...x, ...patch } : x)),
       });
     return (
-      <div className="sys-inspector">
+      <div className="sys-inspector" data-tour="inspector">
         <h3>{t("system.inspector.link")}</h3>
         <p>
           {label(l.a)} ⟷ {label(l.b)}
@@ -259,16 +261,19 @@ export function Inspector(p: Props) {
   const setProp = (k: string, v: unknown) => setNode({ props: { ...(n.props ?? {}), [k]: v } });
   const st = p.snapshot?.nodes[n.id];
   const isEsp = !!def?.controller?.espChip;
-  const bindable = def?.category === "board" || def?.category === "mcu";
+  const usb = def?.category === "mcu";
+  const bindable = def?.category === "board" || usb;
   const bindValue =
     n.binding?.kind === "profile"
       ? `p:${n.binding.id}`
       : n.binding?.kind === "espPort"
         ? `e:${n.binding.port}`
-        : "";
+        : n.binding?.kind === "espNet"
+          ? "n:"
+          : "";
 
   return (
-    <div className="sys-inspector">
+    <div className="sys-inspector" data-tour="inspector">
       <h3>{name(def)}</h3>
       <label className="field">
         {t("system.inspector.label")}
@@ -416,18 +421,20 @@ export function Inspector(p: Props) {
                 ? { kind: "profile", id: v.slice(2) }
                 : v.startsWith("e:")
                   ? { kind: "espPort", port: v.slice(2) }
-                  : undefined;
+                  : v === "n:"
+                    ? { kind: "espNet", host: n.binding?.kind === "espNet" ? n.binding.host : "" }
+                    : undefined;
               setNode({ binding: b });
             }}
           >
             <option value="">{t("system.inspector.notBound")}</option>
-            {!isEsp &&
+            {!usb &&
               p.profiles.map((pr) => (
                 <option key={pr.id} value={`p:${pr.id}`}>
                   {pr.name}
                 </option>
               ))}
-            {isEsp &&
+            {usb &&
               [
                 ...new Set([
                   ...p.espPorts,
@@ -438,9 +445,60 @@ export function Inspector(p: Props) {
                   {port}
                 </option>
               ))}
+            {isEsp && def?.controller?.lang === "micropython" && (
+              <option value="n:">{t("system.inspector.bindNet")}</option>
+            )}
           </select>
+          {n.binding?.kind === "espNet" && (
+            <div className="row wrap">
+              <label className="field">
+                {t("system.inspector.netHost")}
+                <input
+                  value={n.binding.host}
+                  placeholder="esp32.local"
+                  disabled={!p.editable}
+                  onChange={(e) =>
+                    setNode({
+                      binding: {
+                        kind: "espNet",
+                        host: e.target.value.trim(),
+                        port: n.binding?.kind === "espNet" ? n.binding.port : undefined,
+                      },
+                    })
+                  }
+                />
+              </label>
+              <label className="field narrow">
+                {t("system.inspector.netPort")}
+                <input
+                  type="number"
+                  min={1}
+                  max={65535}
+                  placeholder="8266"
+                  value={n.binding.port ?? ""}
+                  disabled={!p.editable}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    setNode({
+                      binding: {
+                        kind: "espNet",
+                        host: n.binding?.kind === "espNet" ? n.binding.host : "",
+                        port: v > 0 && v < 65536 ? v : undefined,
+                      },
+                    });
+                  }}
+                />
+              </label>
+            </div>
+          )}
           <p className="muted small">
-            {t(isEsp ? "system.inspector.bindEsp" : "system.inspector.bindBoard")}
+            {t(
+              isEsp
+                ? "system.inspector.bindEsp"
+                : usb
+                  ? "system.inspector.bindMcu"
+                  : "system.inspector.bindBoard",
+            )}
           </p>
           {n.binding?.kind === "profile" && (
             <div className="row wrap">
@@ -475,6 +533,7 @@ export function Inspector(p: Props) {
               ))}
             </ul>
           )}
+          {p.program}
         </>
       )}
 
