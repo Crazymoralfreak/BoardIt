@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use boardit_core::board::EspChip;
-use boardit_esp::{build, flash, image, net, ota, panic, pins, ports, repl};
+use boardit_esp::{build, flash, image, net, ota, panic, pins, ports, repl, saved};
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -58,6 +58,82 @@ async fn blocking<T: Send + 'static>(
 
 pub fn list_ports() -> Vec<ports::EspPort> {
     ports::list()
+}
+
+// ---------- the user's own ESP boards ----------
+
+fn saved_path() -> PathBuf {
+    boardit_core::paths::data_dir()
+        .unwrap_or_else(|| std::env::temp_dir().join("BoardIt"))
+        .join("esp-boards.json")
+}
+
+/// Reads, changes and writes `esp-boards.json` under one lock.
+fn with_saved<T>(
+    f: impl FnOnce(&mut saved::SavedBoards) -> T,
+) -> UiResult<(T, Vec<saved::SavedEsp>)> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let path = saved_path();
+    let mut boards =
+        saved::SavedBoards::load(&path).map_err(|e| UiError::new("esp_saved", e.to_string()))?;
+    let out = f(&mut boards);
+    boards
+        .save(&path)
+        .map_err(|e| UiError::new("esp_saved", e.to_string()))?;
+    Ok((out, boards.boards))
+}
+
+pub fn saved_list() -> UiResult<Vec<saved::SavedEsp>> {
+    saved::SavedBoards::load(&saved_path())
+        .map(|b| b.boards)
+        .map_err(|e| UiError::new("esp_saved", e.to_string()))
+}
+
+/// Saves the board whose chip was just read on `port`; its USB serial number comes from the
+/// port list, so nothing is opened.
+pub fn saved_remember(
+    mac: &str,
+    name: &str,
+    chip: EspChip,
+    flash_bytes: u32,
+    port: &str,
+) -> UiResult<Vec<saved::SavedEsp>> {
+    let serial = ports::list()
+        .into_iter()
+        .find(|p| p.name == port)
+        .and_then(|p| p.serial);
+    let now = boardit_core::profiles::now_ms();
+    let (r, list) =
+        with_saved(|s| s.remember(mac, name, chip, flash_bytes, port, serial.as_deref(), now))?;
+    match r {
+        Some(_) => Ok(list),
+        None => Err(UiError::new("esp_saved", format!("not a MAC: {mac}"))),
+    }
+}
+
+/// What to change in a saved board.
+#[derive(serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum SavedEdit {
+    Rename { name: String },
+    AttachPort { port: String },
+    AddHost { host: String },
+    Forget,
+}
+
+pub fn saved_edit(id: &str, edit: SavedEdit) -> UiResult<Vec<saved::SavedEsp>> {
+    let (ok, list) = with_saved(|s| match edit {
+        SavedEdit::Rename { name } => s.rename(id, &name),
+        SavedEdit::AttachPort { port } => s.attach_port(id, &port),
+        SavedEdit::AddHost { host } => s.add_host(id, &host),
+        SavedEdit::Forget => s.forget(id),
+    })?;
+    if ok {
+        Ok(list)
+    } else {
+        Err(UiError::new("esp_saved", format!("no change for {id}")))
+    }
 }
 
 pub async fn browse(wait_ms: u64) -> UiResult<Vec<net::NetDevice>> {
@@ -383,7 +459,10 @@ pub async fn write_flash(
             flash::write(&name, addr, &data, &mut |p| {
                 let _ = on.send(p);
             })
-            .map(|i| i.name)
+            .map(|i| match i.chip {
+                EspChip::Other => i.name,
+                c => c.label().to_owned(),
+            })
             .map_err(|e| e.to_string())
         })
     })
@@ -397,14 +476,83 @@ pub async fn erase(name: String) -> UiResult<()> {
         .map_err(err("esp_flash"))
 }
 
-pub async fn backup(name: String, dest: String) -> UiResult<u32> {
+pub async fn backup(name: String, dest: String, on: Channel<flash::Progress>) -> UiResult<u32> {
     blocking(move || {
         without_link(&name, || {
-            flash::backup(&name, &PathBuf::from(&dest)).map_err(|e| e.to_string())
+            flash::backup(&name, &PathBuf::from(&dest), &mut |p| {
+                let _ = on.send(p);
+            })
+            .map_err(|e| e.to_string())
         })
     })
     .await
     .map_err(err("esp_flash"))
+}
+
+/// MicroPython onto the board in one step: the official image for its chip, downloaded from
+/// micropython.org, erased and written while the chip stays in its bootloader.
+pub async fn install_micropython(
+    name: String,
+    on: Channel<flash::Progress>,
+) -> UiResult<flash::Installed> {
+    blocking(move || {
+        without_link(&name, || {
+            let feed = on.clone();
+            flash::install_micropython(
+                &name,
+                &mut |b| tauri::async_runtime::block_on(download_micropython(b, &feed)),
+                &mut |p| {
+                    let _ = on.send(p);
+                },
+            )
+            .map_err(|e| e.to_string())
+        })
+    })
+    .await
+    .map_err(err("esp_flash"))
+}
+
+/// The newest stable image of `build` and its version; progress goes out as bytes downloaded.
+async fn download_micropython(
+    build: &boardit_esp::micropython::Build,
+    on: &Channel<flash::Progress>,
+) -> Result<(Vec<u8>, String), String> {
+    let net = |e: reqwest::Error| format!("micropython.org: {e}");
+    let client = reqwest::Client::builder()
+        .user_agent(concat!("BoardIt/", env!("CARGO_PKG_VERSION")))
+        .timeout(Duration::from_secs(120))
+        .build()
+        .map_err(net)?;
+    let page = client
+        .get(build.page())
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(net)?
+        .text()
+        .await
+        .map_err(net)?;
+    let (url, version) = boardit_esp::micropython::newest(&page, build).ok_or_else(|| {
+        format!(
+            "на {} не нашлось выпуска MicroPython для {}",
+            build.page(),
+            build.name()
+        )
+    })?;
+    let mut resp = client
+        .get(&url)
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(net)?;
+    let total = resp.content_length().unwrap_or(0) as usize;
+    let _ = on.send(flash::Progress::Start { addr: 0, total });
+    let mut data = Vec::with_capacity(total);
+    while let Some(chunk) = resp.chunk().await.map_err(net)? {
+        data.extend_from_slice(&chunk);
+        let _ = on.send(flash::Progress::Step { done: data.len() });
+    }
+    Ok((data, version))
 }
 
 pub fn crashes(log: &str) -> Vec<panic::Crash> {
@@ -493,12 +641,22 @@ pub async fn run_build(
     if let Some(p) = &upload_port {
         close(p);
     }
+    stream(prog, args, path, on).await
+}
+
+/// Runs a tool and sends its output line by line, then whether it worked.
+async fn stream(
+    prog: PathBuf,
+    args: Vec<String>,
+    dir: PathBuf,
+    on: Channel<BuildEvent>,
+) -> UiResult<()> {
     let _ = on.send(BuildEvent::Line {
         data: format!("$ {} {}", prog.display(), args.join(" ")),
     });
     let mut cmd = tokio::process::Command::new(&prog);
     cmd.args(&args)
-        .current_dir(&path)
+        .current_dir(&dir)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -528,6 +686,46 @@ pub async fn run_build(
         problems: build::problems(&log),
     });
     Ok(())
+}
+
+/// `arduino-cli core install <core>` or `arduino-cli lib install <lib>` on this computer.
+pub async fn arduino_install(kind: String, name: String, on: Channel<BuildEvent>) -> UiResult<()> {
+    let ok = !name.is_empty()
+        && name.len() <= 100
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || ":_.- ".contains(c));
+    if !ok || !matches!(kind.as_str(), "core" | "lib") {
+        return Err(UiError::new("arduino_install", format!("{kind} {name}")));
+    }
+    let cli = build::tools()
+        .arduino_cli
+        .ok_or_else(|| UiError::new("no_arduino_cli", "arduino-cli"))?;
+    let mut args = vec![kind, "install".into()];
+    args.push(name);
+    stream(cli, args, std::env::temp_dir(), on).await
+}
+
+/// Writes `text` to `path` on a MicroPython ESP over WebREPL and restarts its program.
+pub async fn webrepl_put(
+    host: String,
+    port: Option<u16>,
+    password: String,
+    path: String,
+    text: String,
+) -> UiResult<()> {
+    blocking(move || {
+        boardit_esp::webrepl::deploy(
+            &host,
+            port.unwrap_or(boardit_esp::webrepl::PORT),
+            &password,
+            path.trim_start_matches('/'),
+            text.as_bytes(),
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| UiError::new("esp_webrepl", e))
 }
 
 #[cfg(test)]

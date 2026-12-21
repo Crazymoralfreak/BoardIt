@@ -31,6 +31,10 @@ pub struct Deployed {
     /// Where on it: a path in the home folder of a Pi, `/main.py` on an ESP.
     pub file: String,
     pub code: String,
+    /// How it was started: "copy", "run", "service" (a Pi), "file" (MicroPython),
+    /// "flash" or "ota" (a sketch). Empty in records from 0.1.3.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub run: String,
     pub ok: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub error: String,
@@ -266,9 +270,11 @@ mod tests {
             label: "ESP32".into(),
             target: Binding::EspPort {
                 port: "COM5".into(),
+                board: None,
             },
             file: "/main.py".into(),
             code: code.into(),
+            run: "file".into(),
             ok,
             error: String::new(),
         };
@@ -285,5 +291,21 @@ mod tests {
         }
         assert_eq!(deploys(&d, &f).len(), DEPLOYS_KEEP);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn deploys_from_0_1_3_still_read() {
+        let old = r#"{"node":"n1","label":"Pi","target":{"kind":"profile","id":"p"},"file":"a.py","code":"x","ok":true}"#;
+        let d: Deployed = serde_json::from_str(old).unwrap();
+        assert_eq!(d.run, "");
+        let net = r#"{"kind":"espNet","host":"esp.local"}"#;
+        let b: Binding = serde_json::from_str(net).unwrap();
+        assert_eq!(
+            b,
+            Binding::EspNet {
+                host: "esp.local".into(),
+                port: None
+            }
+        );
     }
 }

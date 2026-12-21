@@ -204,7 +204,37 @@ export function useBoardActions(session: Session) {
   return { run, stream, toFile, dialogs };
 }
 
-function PasswordDialog({
+/**
+ * Runs a recipe the caller has already confirmed, asking for the sudo password through
+ * `ask` when the board wants one (kept per connection like the views do).
+ */
+export async function runConfirmed<T>(
+  id: number,
+  recipe: string,
+  params: Params,
+  ask: (wrong: boolean) => Promise<string | null>,
+): Promise<T | null> {
+  const info = (await recipeInfo()).get(recipe);
+  if (!info) throw new Error(recipe);
+  if (!info.sudo) return boardApi.run<T>(id, recipe, params);
+  let pw = passwords.get(id);
+  for (;;) {
+    try {
+      const v = await boardApi.run<T>(id, recipe, params, pw);
+      if (pw) passwords.set(id, pw);
+      return v;
+    } catch (e) {
+      const err = errorOf(e);
+      if (err.kind !== "sudo_password" && err.kind !== "sudo_wrong") throw e;
+      passwords.delete(id);
+      const next = await ask(err.kind === "sudo_wrong" || pw !== undefined);
+      if (next === null) return null;
+      pw = next;
+    }
+  }
+}
+
+export function PasswordDialog({
   wrong,
   user,
   onDone,

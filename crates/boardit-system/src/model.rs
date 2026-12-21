@@ -34,6 +34,12 @@ pub struct System {
     /// Wires the user ticked off in the step-by-step assembly. Format 3.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub built: BTreeSet<String>,
+    /// How each board node's program was last started on deploy: copy, run or service.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub deploy: BTreeMap<String, String>,
+    /// Pre-power checklist items the user ticked off.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub checked: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -175,8 +181,22 @@ pub struct Node {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum Binding {
-    Profile { id: String },
-    EspPort { port: String },
+    Profile {
+        id: String,
+    },
+    /// A microcontroller on a serial port of this computer (ESP32, Pico, Arduino Uno).
+    EspPort {
+        port: String,
+        /// A saved ESP (its MAC): the port is the one that board is on now.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        board: Option<String>,
+    },
+    /// An ESP in the local network: OTA for sketches, WebREPL for MicroPython.
+    EspNet {
+        host: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        port: Option<u16>,
+    },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash)]

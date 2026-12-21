@@ -1831,6 +1831,153 @@ if [ {{system_site}} = yes ]; then python3 -m venv --system-site-packages "$d"; 
 echo "created $d ($("$d/bin/python" --version))""##,
         )
     },
+    // ---------- Programs from the System canvas ----------
+    // A program BoardIt deployed runs under the name boardit-<system>-<node>: started in the
+    // background ("run", until a reboot) or as a systemd service (starts with the board).
+    Recipe {
+        risk: Risk::Change,
+        timeout_s: 60,
+        params: &[
+            p("unit", Kind::Name),
+            p("file", Kind::Path),
+            opt("python", Kind::Path, "python3"),
+        ],
+        ..read(
+            "app.run",
+            r##"u={{unit}}; case "$u" in boardit-*) ;; *) echo "not a BoardIt program: $u" >&2; exit 2;; esac
+case "$u" in *[!a-z0-9-]*) echo "bad name: $u" >&2; exit 2;; esac
+f={{file}}; case "$f" in "~/"*) f="$HOME/${f#\~/}";; esac
+py={{python}}; case "$py" in "~/"*) py="$HOME/${py#\~/}";; esac
+[ -x "$py" ] || py=$(command -v python3)
+[ -f "$f" ] || { echo "no such file: $f" >&2; exit 2; }
+if systemctl is-active --quiet "$u.service" 2>/dev/null; then
+  echo "$u runs as a service: restart it there, or remove the service first" >&2; exit 4
+fi
+d="$HOME/.cache/boardit"; mkdir -p "$d"
+[ -f "$d/$u.pid" ] && kill "$(cat "$d/$u.pid")" 2>/dev/null && sleep 1
+(cd "$(dirname "$f")" && exec setsid nohup "$py" -u "$f" > "$d/$u.log" 2>&1 < /dev/null) &
+echo $! > "$d/$u.pid"
+sleep 2
+if kill -0 "$(cat "$d/$u.pid")" 2>/dev/null; then s=active; else s=failed; fi
+printf '{"state":"%s","log":"%s"}\n' "$s" "$d/$u.log"
+[ $s = active ] || { tail -n 20 "$d/$u.log" >&2; exit 1; }"##,
+        )
+    },
+    Recipe {
+        params: &[p("unit", Kind::Name)],
+        ..read(
+            "app.status",
+            r##"u={{unit}}; case "$u" in *[!a-z0-9-]*) exit 2;; esac
+d="$HOME/.cache/boardit"
+mode=none; state=inactive; since=""
+if [ -f "/etc/systemd/system/$u.service" ]; then
+  mode=service; state=$(systemctl is-active "$u.service" 2>/dev/null)
+  since=$(systemctl show -p ActiveEnterTimestamp --value "$u.service" 2>/dev/null)
+elif [ -f "$d/$u.pid" ]; then
+  mode=run
+  if kill -0 "$(cat "$d/$u.pid")" 2>/dev/null; then state=active; else state=failed; fi
+fi
+printf '{"mode":"%s","state":"%s","since":"%s"}\n' "$mode" "$state" "$since""##,
+        )
+    },
+    Recipe {
+        risk: Risk::Change,
+        params: &[p("unit", Kind::Name)],
+        ..read(
+            "app.stop",
+            r##"u={{unit}}; case "$u" in boardit-*) ;; *) exit 2;; esac
+case "$u" in *[!a-z0-9-]*) exit 2;; esac
+d="$HOME/.cache/boardit"
+[ -f "$d/$u.pid" ] && kill "$(cat "$d/$u.pid")" 2>/dev/null
+rm -f "$d/$u.pid"
+echo '{"ok":true}'"##,
+        )
+    },
+    Recipe {
+        stream: true,
+        timeout_s: 86_400,
+        params: &[
+            p("unit", Kind::Name),
+            opt("lines", Kind::Int { min: 0, max: 5000 }, "200"),
+        ],
+        ..read(
+            "app.log_follow",
+            r##"u={{unit}}; case "$u" in *[!a-z0-9-]*) exit 2;; esac
+if [ -f "/etc/systemd/system/$u.service" ]; then
+  exec journalctl -f -n {{lines}} -o cat --no-pager -u "$u.service"
+fi
+f="$HOME/.cache/boardit/$u.log"; [ -f "$f" ] || { echo "no log yet: $u" >&2; exit 2; }
+exec tail -n {{lines}} -F "$f""##,
+        )
+    },
+    Recipe {
+        risk: Risk::Change,
+        sudo: true,
+        timeout_s: 90,
+        params: &[
+            p("unit", Kind::Name),
+            p("file", Kind::Path),
+            opt("python", Kind::Path, "python3"),
+            opt("title", Kind::Text { max: 120 }, "BoardIt program"),
+        ],
+        ..read(
+            "app.service_install",
+            r##"u={{unit}}; case "$u" in boardit-*) ;; *) echo "not a BoardIt program: $u" >&2; exit 2;; esac
+case "$u" in *[!a-z0-9-]*) echo "bad name: $u" >&2; exit 2;; esac
+usr=${SUDO_USER:-}
+[ -n "$usr" ] && [ "$usr" != root ] || { echo "run it as the board user through sudo" >&2; exit 2; }
+uh=$(getent passwd "$usr" | cut -d: -f6)
+f={{file}}; case "$f" in "~/"*) f="$uh/${f#\~/}";; esac
+py={{python}}; case "$py" in "~/"*) py="$uh/${py#\~/}";; esac
+[ -x "$py" ] || py=$(command -v python3)
+[ -f "$f" ] || { echo "no such file: $f" >&2; exit 2; }
+t={{title}}; t=$(printf %s "$t" | tr -d '\r\n')
+pf="$uh/.cache/boardit/$u.pid"; [ -f "$pf" ] && kill "$(cat "$pf")" 2>/dev/null; rm -f "$pf"
+printf '[Unit]\nDescription=BoardIt: %s\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nUser=%s\nWorkingDirectory=%s\nExecStart="%s" -u "%s"\nRestart=on-failure\nRestartSec=3\n\n[Install]\nWantedBy=multi-user.target\n' \
+  "$t" "$usr" "$(dirname "$f")" "$py" "$f" > "/etc/systemd/system/$u.service"
+systemctl daemon-reload && systemctl enable --now "$u.service" >/dev/null 2>&1
+sleep 2
+s=$(systemctl is-active "$u.service")
+printf '{"state":"%s"}\n' "$s"
+[ "$s" = active ] || { journalctl -n 20 -o cat --no-pager -u "$u.service" >&2; exit 1; }"##,
+        )
+    },
+    Recipe {
+        risk: Risk::Change,
+        sudo: true,
+        params: &[p("unit", Kind::Name)],
+        ..read(
+            "app.service_remove",
+            r##"u={{unit}}; case "$u" in boardit-*) ;; *) exit 2;; esac
+case "$u" in *[!a-z0-9-]*) exit 2;; esac
+systemctl disable --now "$u.service" >/dev/null 2>&1
+rm -f "/etc/systemd/system/$u.service"
+systemctl daemon-reload
+echo '{"ok":true}'"##,
+        )
+    },
+    Recipe {
+        params: &[
+            opt("python", Kind::Path, "python3"),
+            p("modules", Kind::Text { max: 2000 }),
+        ],
+        ..read(
+            "app.deps",
+            r##"py={{python}}; case "$py" in "~/"*) py="$HOME/${py#\~/}";; esac
+[ -x "$py" ] || py=$(command -v python3)
+m={{modules}}
+case "$m" in *[!A-Za-z0-9_.\ ]*) echo "bad module list" >&2; exit 2;; esac
+"$py" -c 'import importlib.util, json, sys; print(json.dumps({"python": sys.executable, "missing": [m for m in sys.argv[1:] if importlib.util.find_spec(m) is None]}))' $m"##,
+        )
+    },
+    Recipe {
+        params: &[p("file", Kind::Path)],
+        ..read(
+            "app.hash",
+            r##"f={{file}}; case "$f" in "~/"*) f="$HOME/${f#\~/}";; esac
+if [ -f "$f" ]; then printf '{"sha256":"%s"}\n' "$(sha256sum "$f" | cut -d' ' -f1)"; else echo '{"sha256":null}'; fi"##,
+        )
+    },
     // ---------- Network from the board ----------
     Recipe {
         params: &[opt("host", Kind::Name, "1.1.1.1")],

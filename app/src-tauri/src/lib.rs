@@ -493,6 +493,24 @@ fn esp_ports() -> Vec<boardit_esp::ports::EspPort> {
     esp::list_ports()
 }
 #[tauri::command]
+fn esp_saved() -> UiResult<Vec<boardit_esp::saved::SavedEsp>> {
+    esp::saved_list()
+}
+#[tauri::command]
+fn esp_saved_remember(
+    mac: String,
+    name: String,
+    chip: boardit_core::board::EspChip,
+    flash_bytes: u32,
+    port: String,
+) -> UiResult<Vec<boardit_esp::saved::SavedEsp>> {
+    esp::saved_remember(&mac, &name, chip, flash_bytes, &port)
+}
+#[tauri::command]
+fn esp_saved_edit(id: String, edit: esp::SavedEdit) -> UiResult<Vec<boardit_esp::saved::SavedEsp>> {
+    esp::saved_edit(&id, edit)
+}
+#[tauri::command]
 async fn esp_net(wait_ms: u64) -> UiResult<Vec<boardit_esp::net::NetDevice>> {
     esp::browse(wait_ms).await
 }
@@ -590,12 +608,23 @@ async fn esp_flash(
     esp::write_flash(port, path, addr, on_event).await
 }
 #[tauri::command]
+async fn esp_micropython(
+    port: String,
+    on_event: Channel<boardit_esp::flash::Progress>,
+) -> UiResult<boardit_esp::flash::Installed> {
+    esp::install_micropython(port, on_event).await
+}
+#[tauri::command]
 async fn esp_erase(port: String) -> UiResult<()> {
     esp::erase(port).await
 }
 #[tauri::command]
-async fn esp_backup(port: String, dest: String) -> UiResult<u32> {
-    esp::backup(port, dest).await
+async fn esp_backup(
+    port: String,
+    dest: String,
+    on_event: Channel<boardit_esp::flash::Progress>,
+) -> UiResult<u32> {
+    esp::backup(port, dest, on_event).await
 }
 #[tauri::command]
 fn esp_crashes(log: String) -> Vec<boardit_esp::panic::Crash> {
@@ -623,6 +652,25 @@ async fn esp_build(
     on_event: Channel<esp::BuildEvent>,
 ) -> UiResult<()> {
     esp::run_build(dir, fqbn, upload_port, on_event).await
+}
+
+#[tauri::command]
+async fn esp_arduino_install(
+    kind: String,
+    name: String,
+    on_event: Channel<esp::BuildEvent>,
+) -> UiResult<()> {
+    esp::arduino_install(kind, name, on_event).await
+}
+#[tauri::command]
+async fn esp_webrepl_put(
+    host: String,
+    port: Option<u16>,
+    password: String,
+    path: String,
+    text: String,
+) -> UiResult<()> {
+    esp::webrepl_put(host, port, password, path, text).await
 }
 
 #[tauri::command]
@@ -1449,6 +1497,7 @@ pub fn run() {
             system::system_deploy_record,
             system::system_deploys,
             system::system_check,
+            system::system_fix,
             system::system_code,
             system::system_code_folder,
             system::system_open_vscode,
@@ -1462,6 +1511,9 @@ pub fn run() {
             system::system_sim_vcd,
             system::system_sim_stop,
             esp_ports,
+            esp_saved,
+            esp_saved_remember,
+            esp_saved_edit,
             esp_net,
             esp_open,
             esp_send,
@@ -1484,11 +1536,14 @@ pub fn run() {
             esp_image,
             esp_flash,
             esp_erase,
+            esp_micropython,
             esp_backup,
             esp_crashes,
             esp_ota,
             esp_project,
             esp_build,
+            esp_arduino_install,
+            esp_webrepl_put,
             board_exec,
             vgpio_press,
             vgpio_outputs,

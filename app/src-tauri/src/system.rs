@@ -220,6 +220,18 @@ pub fn system_check(state: State<'_, AppState>, system: System) -> Vec<check::Fi
     check::run(&system, &lib(&state))
 }
 
+/// Repairs one finding of the checks (see `fix::FIXABLE`).
+#[tauri::command]
+pub fn system_fix(
+    state: State<'_, AppState>,
+    system: System,
+    code: String,
+    nodes: Vec<String>,
+    pins: Vec<boardit_system::model::End>,
+) -> UiResult<System> {
+    boardit_system::fix::apply(&system, &lib(&state), &code, &nodes, &pins).map_err(err)
+}
+
 #[tauri::command]
 pub fn system_code(state: State<'_, AppState>, system: System) -> Vec<codegen::Program> {
     codegen::generate_all(&system, &lib(&state))
@@ -431,17 +443,26 @@ fn code_folder(state: &AppState, file: &str) -> std::path::PathBuf {
     store::dir(&state.data_dir).join(format!("{stem}.code"))
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodeFolder {
+    root: String,
+    /// Each controller's own folder (an Arduino sketch folder is named like its .ino).
+    nodes: std::collections::BTreeMap<String, String>,
+}
+
 /// Writes every controller's program (with the user's edits) into the system's code folder.
 #[tauri::command]
 pub fn system_code_folder(
     state: State<'_, AppState>,
     file: String,
     system: System,
-) -> UiResult<String> {
+) -> UiResult<CodeFolder> {
     if file.contains(['/', '\\']) || file.contains("..") {
         return Err(err("bad file name"));
     }
     let root = code_folder(&state, &file);
+    let mut nodes = std::collections::BTreeMap::new();
     for p in codegen::generate_all(&system, &lib(&state)) {
         let label = system
             .node(&p.node)
@@ -450,9 +471,13 @@ pub fn system_code_folder(
         std::fs::create_dir_all(&dir).map_err(err)?;
         let name = p.file.rsplit('/').next().unwrap_or("main.py");
         std::fs::write(dir.join(name), &p.code).map_err(err)?;
+        nodes.insert(p.node, dir.to_string_lossy().into_owned());
     }
     std::fs::create_dir_all(&root).map_err(err)?;
-    Ok(root.to_string_lossy().into_owned())
+    Ok(CodeFolder {
+        root: root.to_string_lossy().into_owned(),
+        nodes,
+    })
 }
 
 /// Characters an SSH host, a user and a folder on the board may have here.

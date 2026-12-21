@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useT } from "../i18n";
-import type { PartDef, System, Wire } from "./api";
+import type { Finding, PartDef, System, Wire } from "./api";
+import { checklist, hasErrors } from "./checklist";
 import { assemblySteps, type Step } from "./edit";
 import { powerKind } from "./geometry";
 
@@ -19,6 +20,58 @@ interface Props {
   /** A live board's I2C scan, to confirm a sensor is wired right. */
   liveI2c: (node: string) => Promise<number[] | null>;
   canLiveI2c: (node: string) => boolean;
+  findings: Finding[];
+}
+
+/** The last step: what to look at before the power goes on. */
+export function Checklist(p: {
+  sys: System;
+  defs: Map<string, PartDef>;
+  findings: Finding[];
+  editable: boolean;
+  onChange: (s: System) => void;
+}) {
+  const { t, td } = useT();
+  const items = checklist(p.sys, p.defs);
+  const done = new Set(p.sys.checked ?? []);
+  const left = items.filter((i) => !done.has(i.id)).length;
+  const set = (id: string, on: boolean) => {
+    const next = new Set(done);
+    if (on) next.add(id);
+    else next.delete(id);
+    // Only ids of this circuit's items are kept.
+    const ids = new Set(items.map((i) => i.id));
+    p.onChange({ ...p.sys, checked: [...next].filter((x) => ids.has(x)).sort() });
+  };
+  return (
+    <section className="sys-checklist">
+      <div className="row">
+        <h4>⚡ {t("system.checklist.title")}</h4>
+        <span className={left ? "muted small" : "ok-text small"}>
+          {left ? t("system.checklist.left", { n: left }) : t("system.checklist.allDone")}
+        </span>
+      </div>
+      <p className="muted small">{t("system.checklist.hint")}</p>
+      {hasErrors(p.findings) && (
+        <p className="notice error small">{t("system.checklist.errors")}</p>
+      )}
+      <ul>
+        {items.map((i) => (
+          <li key={i.id}>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={done.has(i.id)}
+                disabled={!p.editable}
+                onChange={(e) => set(i.id, e.target.checked)}
+              />
+              {td(`system.checklist.${i.key}`, i.params)}
+            </label>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 /** A step that wires an I2C part to a board: the board, and the address to look for. */
@@ -88,7 +141,7 @@ export function useStepText(sys: System, defs: Map<string, PartDef>) {
 }
 
 export function Build(p: Props) {
-  const { t } = useT();
+  const { t, td } = useT();
   const steps = assemblySteps(p.sys, p.defs);
   const text = useStepText(p.sys, p.defs);
   const built = new Set(p.sys.built ?? []);
@@ -187,6 +240,13 @@ export function Build(p: Props) {
           </li>
         ))}
       </ol>
+      <Checklist
+        sys={p.sys}
+        defs={p.defs}
+        findings={p.findings}
+        editable={p.editable}
+        onChange={p.onChange}
+      />
       {print !== null && (
         <article className="passport-page print-only sys-build-print">
           <h2>{t("system.build.printTitle", { name: p.sys.name })}</h2>
@@ -198,6 +258,12 @@ export function Build(p: Props) {
               <li key={s.wires.join(",")}>☐ {text(s)}</li>
             ))}
           </ol>
+          <h3>{t("system.checklist.title")}</h3>
+          <ul>
+            {checklist(p.sys, p.defs).map((c) => (
+              <li key={c.id}>☐ {td(`system.checklist.${c.key}`, c.params)}</li>
+            ))}
+          </ul>
         </article>
       )}
     </div>

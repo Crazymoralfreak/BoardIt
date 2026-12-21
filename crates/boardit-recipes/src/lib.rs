@@ -227,6 +227,30 @@ mod tests {
     }
 
     #[test]
+    fn programs_from_the_canvas() {
+        let run = find("app.run").unwrap();
+        let ok = render(
+            run,
+            &args(json!({"unit": "boardit-greenhouse-n1", "file": "~/boardit/greenhouse/main.py"})),
+        )
+        .unwrap();
+        assert!(ok.contains("u='boardit-greenhouse-n1'"), "{ok}");
+        assert!(render(run, &args(json!({"unit": "x;y", "file": "~/a.py"}))).is_err());
+        let svc = find("app.service_install").unwrap();
+        assert!(svc.sudo && svc.risk == Risk::Change);
+        // The service runs as the user who asked, never as root, and only BoardIt's own units.
+        assert!(svc.script.contains("User=%s") && svc.script.contains("SUDO_USER"));
+        for id in [
+            "app.run",
+            "app.stop",
+            "app.service_install",
+            "app.service_remove",
+        ] {
+            assert!(find(id).unwrap().script.contains("boardit-*)"), "{id}");
+        }
+    }
+
+    #[test]
     fn text_with_quotes_stays_one_argument() {
         assert_eq!(sh_quote("it's"), "'it'\\''s'");
     }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ask, message, open as openDialog } from "@tauri-apps/plugin-dialog";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { ask, DialogHost, message } from "./components/dialogs";
 import { listen } from "@tauri-apps/api/event";
 import {
   api,
@@ -46,6 +47,7 @@ import { SupportBundle } from "./components/SupportBundle";
 import { Lessons } from "./components/Lessons";
 import { ProjectsDialog } from "./components/ProjectsMenu";
 import { WallView } from "./components/WallView";
+import { EspBoards } from "./esp/EspBoards";
 import { EspPage } from "./esp/EspPage";
 import { SystemPage } from "./system/SystemPage";
 import { OverflowRow } from "./ui/OverflowRow";
@@ -415,10 +417,10 @@ function Main({
     showBoard(VIRTUAL_PROFILE, "gpio");
   };
 
-  const openTab = (s: Session) => {
+  const openTab = (s: Session, stay = false) => {
     s.onStateChange(() => force((n) => n + 1));
     setSessions((cur) => new Map(cur).set(s.info.profileId, s));
-    showBoard(s.info.profileId);
+    if (!stay) showBoard(s.info.profileId);
   };
 
   /** A pane switches board or view; a (board, view) pair is shown in one pane only. */
@@ -461,13 +463,20 @@ function Main({
       return next;
     });
 
-  const connect = async (req: ConnectRequest, key: string, label: string) => {
+  /** Opens a session; true when the board is connected. */
+  const connect = async (
+    req: ConnectRequest,
+    key: string,
+    label: string,
+    stay = false,
+  ): Promise<boolean> => {
     setBusyKey(key);
     setError(null);
     try {
       const s = await Session.open(req);
-      openTab(s);
+      openTab(s, stay);
       reloadProfiles();
+      return true;
     } catch (e) {
       const err = errorOf(e);
       if (err.kind === "auth_failed") {
@@ -479,16 +488,19 @@ function Main({
           okLabel: t("hostKey.trust"),
           cancelLabel: t("common.cancel"),
         });
-        if (ok) await connect({ ...req, acceptNewHostKey: true }, key, label);
+        if (ok) return await connect({ ...req, acceptNewHostKey: true }, key, label, stay);
       } else {
         setError({ message: `${label}: ${err.message}`, target: req.host ?? label });
       }
+      return false;
     } finally {
       setBusyKey(null);
     }
   };
 
   // A saved board chosen in the tray menu.
+  // A port the Boards page asked the ESP page to show.
+  const [espOpen, setEspOpen] = useState<{ port: string; n: number } | null>(null);
   const connectProfileRef = useRef<(id: string) => void>(() => {});
   useEffect(() => {
     const un = listen<string>("tray:connect", (e) => connectProfileRef.current(e.payload));
@@ -510,10 +522,10 @@ function Main({
       deviceName(d),
     );
 
-  const connectProfile = (p: Profile) => {
+  const connectProfile = (p: Profile, stay = false) => {
     if (sessions.get(p.id)?.state === "open") {
-      showBoard(p.id);
-      return Promise.resolve();
+      if (!stay) showBoard(p.id);
+      return Promise.resolve(true);
     }
     const d = deviceFor(p);
     return connect(
@@ -526,6 +538,7 @@ function Main({
       },
       p.id,
       p.name,
+      stay,
     );
   };
 
@@ -976,6 +989,14 @@ function Main({
           })}
         </section>
 
+        <EspBoards
+          visible={active === "home"}
+          onOpen={(port) => {
+            setEspOpen({ port, n: Date.now() });
+            setActive("esp");
+          }}
+        />
+
         <section className="group board-cards">
           <h2>{t("home.nearby", { count: nearby.length })}</h2>
           {nearby.length === 0 && (
@@ -1039,11 +1060,15 @@ function Main({
           visible={active === "system"}
           sessions={[...sessions.values()]}
           onOpenBoard={(id) => showBoard(id)}
+          onConnectBoard={(id) => {
+            const prof = profiles.find((x) => x.id === id);
+            return prof ? connectProfile(prof, true) : Promise.resolve(false);
+          }}
         />
       </main>
 
       <main className="content" style={{ display: active === "esp" ? undefined : "none" }}>
-        <EspPage visible={active === "esp"} />
+        <EspPage visible={active === "esp"} open={espOpen} />
       </main>
 
       {active === "settings" && (
@@ -1124,6 +1149,7 @@ function Main({
           }}
         />
       )}
+      <DialogHost />
     </div>
   );
 }

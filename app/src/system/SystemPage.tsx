@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ask, open as openDialog, save } from "@tauri-apps/plugin-dialog";
+import { open as openDialog, save } from "@tauri-apps/plugin-dialog";
+import { ask } from "../components/dialogs";
 import { api, errorOf } from "../api";
 import { gpioApi } from "../gpio/api";
-import { espApi } from "../esp/api";
+import { espApi, type EspPort } from "../esp/api";
+import { locate, portOf, reloadSavedEsp, useSavedEsp } from "../esp/saved";
 import { useT } from "../i18n";
 import type { Session } from "../session";
 import {
@@ -10,9 +12,12 @@ import {
   LINK_KINDS,
   systemApi,
   type BomLine,
+  type Binding,
   type End,
   type Deploy,
   type Deployed,
+  type Program,
+  type RunMode,
   type Finding,
   type Frame,
   type LinkKind,
@@ -42,6 +47,12 @@ import { bounds, nextId, removeNode, turnNode, type ViewMode } from "./geometry"
 import { standaloneSvg, svgToPng } from "./exportSvg";
 import { OverflowRow } from "../ui/OverflowRow";
 import { addSample, type Sample } from "./Graphs";
+import { DeployDialog, ProgramBox, type DeployItem } from "./Deploy";
+import { checklistLeft } from "./checklist";
+import { Tour, TOUR_SEEN } from "./Tour";
+import { GuideButton, GuidePanel } from "./GuidePanel";
+import type { GuideId } from "./guides";
+import { useJournal } from "./Journal";
 
 const UNDO_MAX = 100;
 const NO_LIVE = new Map<string, Live>();
@@ -64,10 +75,13 @@ export function SystemPage({
   visible,
   sessions,
   onOpenBoard,
+  onConnectBoard,
 }: {
   visible: boolean;
   sessions: Session[];
   onOpenBoard: (profileId: string) => void;
+  /** Connects a saved board and stays on this page. */
+  onConnectBoard?: (profileId: string) => Promise<boolean>;
 }) {
   const { t, td, language } = useT();
   const ru = language === "ru";
@@ -109,7 +123,13 @@ export function SystemPage({
   const [profiles, setProfiles] = useState<{ id: string; name: string }[]>([]);
   // How VS Code's Remote-SSH reaches each saved board: its SSH alias, or user@host.
   const [sshHosts, setSshHosts] = useState<Map<string, { host: string; home: string }>>(new Map());
-  const [espPorts, setEspPorts] = useState<string[]>([]);
+  const [espPortList, setEspPortList] = useState<EspPort[]>([]);
+  const [savedEsp] = useSavedEsp();
+  const espPorts = useMemo(() => espPortList.map((p) => p.name), [espPortList]);
+  const located = useMemo(() => locate(savedEsp, espPortList), [savedEsp, espPortList]);
+  /** A node bound to a saved ESP uses the port that board is on now. */
+  const resolveBinding = (b: Binding | undefined): Binding | undefined =>
+    b?.kind === "espPort" && b.board ? { ...b, port: portOf(b, located, espPorts).port } : b;
   const [live, setLive] = useState<Map<string, Live>>(new Map());
   const [scan, setScan] = useState<{ node: string; hits: I2cHit[] } | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -212,7 +232,12 @@ export function SystemPage({
         ),
       );
     });
-    const ports = () => void espApi.ports().then((ps) => setEspPorts(ps.map((p) => p.name)));
+    reloadSavedEsp();
+    const ports = () =>
+      void espApi
+        .ports()
+        .then(setEspPortList)
+        .catch(() => {});
     ports();
     const timer = window.setInterval(ports, 5000);
     return () => window.clearInterval(timer);
@@ -627,7 +652,11 @@ export function SystemPage({
 
   const simInput = (node: string, input: string, value: number) => {
     if (simId === null) return;
-    void systemApi.simInput(simId, node, input, value, seen.current).then(applyFrame);
+    // An input that arrives after Stop (a button let go) has nothing to act on.
+    void systemApi
+      .simInput(simId, node, input, value, seen.current)
+      .then(applyFrame)
+      .catch(() => {});
   };
 
   const saveVcd = async () => {
@@ -660,9 +689,12 @@ export function SystemPage({
       const next = new Map<string, Live>();
       for (const n of bound) {
         if (n.binding?.kind === "espPort") {
-          next.set(n.id, { online: espPorts.includes(n.binding.port), title: n.binding.port });
+          const at = portOf(n.binding, located, espPorts);
+          next.set(n.id, { online: at.online, title: at.port });
           continue;
         }
+        // A board on Wi-Fi is only reached when deploying: no live state for it.
+        if (n.binding?.kind === "espNet") continue;
         const s = n.binding ? sessionFor(n.binding.id) : undefined;
         if (!s) {
           next.set(n.id, { online: false });
@@ -712,7 +744,7 @@ export function SystemPage({
       stop = true;
       window.clearInterval(timer);
     };
-  }, [visible, sys, simId, sessionFor, espPorts, scan, defs]);
+  }, [visible, sys, simId, sessionFor, espPorts, located, scan, defs]);
 
   const scanI2c = async (node: string) => {
     const n = sys?.nodes.find((x) => x.id === node);
@@ -851,112 +883,143 @@ export function SystemPage({
     return () => window.clearTimeout(timer);
   }, [printing]);
 
-  // What to send where: the targets of one deploy, from the canvas or from an earlier record.
-  type Job = Omit<Deployed, "ok" | "error">;
-  const [deployTick, setDeployTick] = useState(0);
-  const jobFor = (j: Job): { label: string; run: () => Promise<void> } | string => {
-    if (j.target.kind === "profile") {
-      const s = sessionFor(j.target.id);
-      if (!s || s.isVirtual) return t("system.deploy.offline", { node: j.label });
-      return {
-        label: t("system.deploy.toBoard", { node: j.label, file: `~/${j.file}` }),
-        run: async () => {
-          const home = await api.filesHome(s.info.id);
-          const parts = j.file.split("/").slice(0, -1);
-          let dir = home;
-          for (const p of parts) {
-            dir = `${dir}/${p}`;
-            await api.mkdir(s.info.id, dir).catch(() => {});
-          }
-          await api.writeText(s.info.id, `${home}/${j.file}`, j.code);
-        },
-      };
+  const fixFinding = async (f: Finding) => {
+    if (!sys) return;
+    try {
+      change(await systemApi.fix(sys, f));
+      setNotice(t("system.why.fixed"));
+    } catch (e) {
+      setError(errorOf(e).message);
     }
-    const port = j.target.port;
-    return {
-      label: t("system.deploy.toEsp", { node: j.label, port }),
-      run: () => espApi.fsWrite(port, j.file, j.code),
-    };
   };
 
-  // Ask once with the whole list, run it, keep a record.
-  const runDeploy = async (jobs: Job[], skipped: string[], title: string, intro: string) => {
-    const plan = jobs.map((j) => ({ job: j, step: jobFor(j) }));
-    for (const p of plan) if (typeof p.step === "string") skipped.push(p.step);
-    const ready = plan.filter(
-      (p): p is { job: Job; step: { label: string; run: () => Promise<void> } } =>
-        typeof p.step !== "string",
-    );
-    if (!ready.length) {
-      setError([t("system.deploy.nothing"), ...skipped].join("\n"));
-      return;
+  // ---------- Deploy ----------
+  const [deployTick, setDeployTick] = useState(0);
+  const [deploying, setDeploying] = useState<{
+    items: DeployItem[];
+    title: string;
+    intro: string;
+  } | null>(null);
+  const [guideOpen, setGuideOpen] = useState<GuideId | null>(null);
+  const [touring, setTouring] = useState(false);
+  // The tour comes once, the first time a system is open.
+  useEffect(() => {
+    if (!visible || !sys || localStorage.getItem(TOUR_SEEN)) return;
+    localStorage.setItem(TOUR_SEEN, "1");
+    const timer = window.setTimeout(() => setTouring(true), 400);
+    return () => window.clearTimeout(timer);
+  }, [visible, sys]);
+  const journal = useJournal();
+  // Another system opened, or this one deleted: its programs' output does not belong here.
+  const { stopAll: stopJournal, clear: clearJournal } = journal;
+  useEffect(() => {
+    stopJournal();
+    clearJournal();
+  }, [file, stopJournal, clearJournal]);
+  const safetySeen = () => localStorage.getItem("boardit.guides.safetySeen") === "1";
+
+  const openDeploy = (items: DeployItem[], title: string, intro: string) => {
+    // The safety guide comes once, before the first deploy.
+    if (!safetySeen()) {
+      localStorage.setItem("boardit.guides.safetySeen", "1");
+      setGuideOpen("safety");
     }
-    const errs = findings.filter((f) => f.level === "error").length;
-    const text = [
-      intro,
-      ...ready.map((p) => "• " + p.step.label),
-      ...(skipped.length ? ["", t("system.deploy.skipped"), ...skipped.map((s) => "• " + s)] : []),
-      ...(errs ? ["", t("system.deploy.withErrors", { n: errs })] : []),
-    ].join("\n");
-    if (!(await ask(text, { kind: "warning", title }))) return;
-    const report: string[] = [];
-    const done: Deployed[] = [];
-    for (const p of ready) {
-      try {
-        await p.step.run();
-        report.push("✓ " + p.step.label);
-        done.push({ ...p.job, ok: true });
-      } catch (e) {
-        const message = errorOf(e).message;
-        report.push("✕ " + p.step.label + ": " + message);
-        done.push({ ...p.job, ok: false, error: message });
-      }
-    }
-    if (file) {
-      await systemApi.recordDeploy(file, done).catch(() => {});
-      setDeployTick((n) => n + 1);
-    }
-    setNotice(report.join("\n"));
+    setDeploying({ items, title, intro });
+  };
+
+  const itemFor = (pr: Program): DeployItem | null => {
+    const n = sys?.nodes.find((x) => x.id === pr.node);
+    if (!n) return null;
+    return {
+      node: n.id,
+      label: n.label,
+      part: n.part,
+      target: resolveBinding(n.binding),
+      file:
+        n.binding?.kind === "profile" ? pr.file : pr.lang === "micropython" ? "main.py" : pr.file,
+      code: pr.code,
+      lang: pr.lang,
+      needs: pr.needs ?? [],
+      fqbn: pr.fqbn,
+    };
   };
 
   const deployAll = async () => {
     if (!sys) return;
     const programs = await systemApi.code(sys);
-    const jobs: Job[] = [];
-    const skipped: string[] = [];
-    for (const pr of programs) {
-      const n = sys.nodes.find((x) => x.id === pr.node)!;
-      if (n.binding?.kind === "profile") {
-        jobs.push({ node: n.id, label: n.label, target: n.binding, file: pr.file, code: pr.code });
-      } else if (n.binding?.kind === "espPort" && pr.lang === "micropython") {
-        jobs.push({
-          node: n.id,
-          label: n.label,
-          target: n.binding,
-          file: "/main.py",
-          code: pr.code,
-        });
-      } else {
-        skipped.push(t("system.deploy.unbound", { node: n.label }));
-      }
+    const items = programs.map(itemFor).filter((x): x is DeployItem => !!x);
+    if (!items.length) {
+      setError(t("system.deploy.nothing"));
+      return;
     }
-    await runDeploy(jobs, skipped, t("system.deploy.title"), t("system.deploy.confirm"));
+    openDeploy(items, t("system.deploy.title"), t("system.deploy.confirm"));
   };
 
-  // Put the programs of an earlier deploy back where they went.
-  const redeploy = (d: Deploy) =>
-    runDeploy(
-      d.items.map((it) => ({
+  /** One node, from its inspector ("deploy this node"). */
+  const deployNode = async (node: string) => {
+    if (!sys) return;
+    const pr = (await systemApi.code(sys)).find((x) => x.node === node);
+    const it = pr && itemFor(pr);
+    if (it) openDeploy([it], t("system.deploy.title"), t("system.deploy.confirm"));
+  };
+
+  // Put the programs of an earlier deploy back where they went, started the same way.
+  const redeploy = async (d: Deploy) => {
+    if (!sys) return;
+    const programs = await systemApi.code(sys);
+    const items: DeployItem[] = d.items.map((it) => {
+      const pr = programs.find((x) => x.node === it.node);
+      const n = sys.nodes.find((x) => x.id === it.node);
+      const lang = pr?.lang ?? defs.get(n?.part ?? "")?.controller?.lang ?? "python";
+      return {
         node: it.node,
         label: it.label,
+        part: n?.part ?? "",
         target: it.target,
-        file: it.file,
+        file: it.file.replace(/^\//, ""),
         code: it.code,
-      })),
-      [],
+        lang,
+        needs: pr?.needs ?? [],
+        fqbn: pr?.fqbn,
+        run: it.run === "copy" || it.run === "run" || it.run === "service" ? it.run : undefined,
+      };
+    });
+    openDeploy(
+      items,
       t("system.deploy.rollbackTitle"),
       t("system.deploy.rollbackConfirm", { when: new Date(d.stamp).toLocaleString(language) }),
     );
+  };
+
+  const deployDone = async (done: Deployed[], modes: Record<string, RunMode>) => {
+    if (file && done.length) {
+      await systemApi.recordDeploy(file, done).catch(() => {});
+      setDeployTick((n) => n + 1);
+    }
+    if (sys && Object.keys(modes).length)
+      change({ ...sys, deploy: { ...(sys.deploy ?? {}), ...modes } }, { undoable: false });
+    if (done.some((d) => d.run !== "copy")) {
+      setTab("journal");
+      if (panelSize === "min") setPanelSize("normal");
+    }
+  };
+
+  // Nodes with an error in the journal get a mark on the canvas (not in the Checks list).
+  const canvasFindings = useMemo(() => {
+    const bad = [...new Set(journal.lines.filter((l) => l.bad).map((l) => l.node))];
+    if (!bad.length) return findings;
+    return [
+      ...findings,
+      ...bad.map((node): Finding => ({
+        level: "error",
+        code: "journal",
+        nodes: [node],
+        pins: [],
+        en: t("system.journal.marked"),
+        ru: t("system.journal.marked"),
+      })),
+    ];
+  }, [findings, journal.lines, t]);
 
   // ---------- Render ----------
 
@@ -1013,11 +1076,14 @@ export function SystemPage({
         ]
       : []),
     {
-      key: "deploy",
-      label: `⇪ ${t("system.deploy.button")}`,
-      title: t("system.deploy.hint"),
-      disabled: !sys || !editable,
-      run: () => void deployAll(),
+      key: "guides",
+      label: `📖 ${t("guides.list")}`,
+      title: t("guides.listHint"),
+      disabled: !sys,
+      run: () => {
+        setTab("lessons");
+        if (panelSize === "min") setPanelSize("normal");
+      },
     },
     { key: "new", label: t("system.new"), run: () => setCreating(true) },
     { key: "import", label: t("system.import"), run: () => void importSystem() },
@@ -1105,7 +1171,12 @@ export function SystemPage({
         )}
         <span className="sep" />
         {simId === null ? (
-          <button className="primary" disabled={!sys} onClick={() => void startSim()}>
+          <button
+            className="primary"
+            data-tour="sim"
+            disabled={!sys}
+            onClick={() => void startSim()}
+          >
             ▶ {t("system.sim.start")}
           </button>
         ) : (
@@ -1124,6 +1195,17 @@ export function SystemPage({
             <span className="muted small">{simClock(frame?.snapshot.t ?? 0)}</span>
           </>
         )}
+        <GuideButton id="check" onOpen={setGuideOpen} />
+        <span className="sep" />
+        <button
+          data-tour="deploy"
+          disabled={!sys || !editable || simId !== null}
+          title={t("system.deploy.hint")}
+          onClick={() => void deployAll()}
+        >
+          ⇪ {t("system.deploy.button")}
+        </button>
+        <GuideButton id="deployPi" onOpen={setGuideOpen} />
         <span className="sep" />
         <OverflowRow
           className="sys-actions"
@@ -1180,8 +1262,8 @@ export function SystemPage({
       )}
 
       {sys && (
-        <div className="sys-body no-print">
-          <aside className="sys-palette">
+        <div className={`sys-body no-print${guideOpen ? " with-guide" : ""}`}>
+          <aside className="sys-palette" data-tour="palette">
             <input
               placeholder={t("system.searchParts")}
               value={search}
@@ -1214,14 +1296,14 @@ export function SystemPage({
             })}
             <p className="muted small">{t("system.ownParts", { dir: partsDir })}</p>
           </aside>
-          <div className={`sys-center panel-${panelSize}`}>
+          <div className={`sys-center panel-${panelSize}`} data-tour="canvas">
             {simId !== null && <div className="sys-sim-banner">{t("system.sim.banner")}</div>}
             <Canvas
               ref={canvas}
               sys={sys}
               defs={defs}
               mode={mode}
-              findings={findings}
+              findings={canvasFindings}
               selection={selection}
               snapshot={frame?.snapshot ?? null}
               live={sys.nodes.some((n) => n.binding) && simId === null ? live : NO_LIVE}
@@ -1304,6 +1386,10 @@ export function SystemPage({
                 const el = canvas.current?.svg();
                 return el ? standaloneSvg(el, bounds(sys, defs, "layout"), "#ffffff") : null;
               }}
+              journal={journal}
+              onGuide={setGuideOpen}
+              onFix={(f) => void fixFinding(f)}
+              onTour={() => setTouring(true)}
             />
           </div>
           <Inspector
@@ -1319,6 +1405,8 @@ export function SystemPage({
                 .map((s) => ({ id: s.info.profileId, name: s.info.title })),
             ]}
             espPorts={espPorts}
+            savedEsp={savedEsp}
+            located={located}
             canScan={
               selection?.type === "node" &&
               (() => {
@@ -1334,8 +1422,59 @@ export function SystemPage({
             onScan={(id) => void scanI2c(id)}
             onAddFound={addFound}
             onOpenBoard={openNode}
+            program={
+              selection?.type === "node" ? (
+                <ProgramBox
+                  key={selection.id}
+                  sys={sys}
+                  resolve={(b) => resolveBinding(b) ?? b}
+                  node={selection.id}
+                  file={file}
+                  session={(() => {
+                    const n = sys.nodes.find((x) => x.id === selection.id);
+                    return n?.binding?.kind === "profile" ? sessionFor(n.binding.id) : undefined;
+                  })()}
+                  tick={deployTick}
+                  journal={journal}
+                  onDeploy={(id) => void deployNode(id)}
+                  onShowJournal={() => {
+                    setTab("journal");
+                    if (panelSize === "min") setPanelSize("normal");
+                  }}
+                />
+              ) : null
+            }
           />
+          {guideOpen && (
+            <GuidePanel id={guideOpen} onOpen={setGuideOpen} onClose={() => setGuideOpen(null)} />
+          )}
         </div>
+      )}
+
+      {touring && <Tour onClose={() => setTouring(false)} />}
+
+      {deploying && sys && (
+        <DeployDialog
+          sys={sys}
+          file={file}
+          items={deploying.items}
+          title={deploying.title}
+          intro={deploying.intro}
+          defs={defs}
+          findings={findings}
+          sessionFor={sessionFor}
+          onConnect={onConnectBoard}
+          espPorts={espPorts}
+          checklistLeft={checklistLeft(sys, defs)}
+          journal={journal}
+          onGuide={setGuideOpen}
+          onChecklist={() => {
+            setDeploying(null);
+            setTab("build");
+          }}
+          onClose={() => setDeploying(null)}
+          onDone={(done, modes) => void deployDone(done, modes)}
+        />
       )}
 
       {printing && sys && (
@@ -1426,55 +1565,66 @@ function NewSystem({
     );
     return [g, list] as const;
   }).filter(([, list]) => list.length > 0);
+  // Esc closes the picker when there is a system to go back to.
+  useEffect(() => {
+    if (!onCancel) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCancel();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [onCancel]);
   return (
-    <div className="sys-new no-print">
-      <h2>{t("system.newTitle")}</h2>
-      <p className="muted">{t("system.about")}</p>
-      <div className="row">
-        <input
-          autoFocus
-          placeholder={t("system.namePlaceholder")}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <button
-          className="primary"
-          disabled={!name.trim()}
-          onClick={() => onCreate(name.trim(), null)}
-        >
-          {t("system.empty")}
-        </button>
-        {onCancel && <button onClick={onCancel}>{t("common.cancel")}</button>}
+    <div className="sys-new-layer no-print" role="dialog" aria-label={t("system.newTitle")}>
+      <div className="sys-new">
+        <h2>{t("system.newTitle")}</h2>
+        <p className="muted">{t("system.about")}</p>
+        <div className="row">
+          <input
+            autoFocus
+            placeholder={t("system.namePlaceholder")}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <button
+            className="primary"
+            disabled={!name.trim()}
+            onClick={() => onCreate(name.trim(), null)}
+          >
+            {t("system.empty")}
+          </button>
+          {onCancel && <button onClick={onCancel}>{t("common.cancel")}</button>}
+        </div>
+        <div className="sys-tpl-head">
+          <h3>{t("system.templates")}</h3>
+          <input
+            type="search"
+            className="sys-tpl-search"
+            placeholder={t("system.tplSearch")}
+            aria-label={t("system.tplSearch")}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+        {groups.length === 0 && <p className="muted">{t("system.tplNone")}</p>}
+        {groups.map(([g, list]) => (
+          <section key={g} className="sys-tpl-group">
+            <h4>{t(`system.tplGroup.${g}`)}</h4>
+            <div className="sys-templates">
+              {list.map((tp) => (
+                <button
+                  key={tp.id}
+                  data-template={tp.id}
+                  onClick={() => onCreate(name.trim() || (ru ? tp.nameRu : tp.name), tp.id)}
+                >
+                  <b>{ru ? tp.nameRu : tp.name}</b>
+                  <span className="muted small">{ru ? tp.aboutRu : tp.about}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        ))}
       </div>
-      <div className="sys-tpl-head">
-        <h3>{t("system.templates")}</h3>
-        <input
-          type="search"
-          className="sys-tpl-search"
-          placeholder={t("system.tplSearch")}
-          aria-label={t("system.tplSearch")}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </div>
-      {groups.length === 0 && <p className="muted">{t("system.tplNone")}</p>}
-      {groups.map(([g, list]) => (
-        <section key={g} className="sys-tpl-group">
-          <h4>{t(`system.tplGroup.${g}`)}</h4>
-          <div className="sys-templates">
-            {list.map((tp) => (
-              <button
-                key={tp.id}
-                data-template={tp.id}
-                onClick={() => onCreate(name.trim() || (ru ? tp.nameRu : tp.name), tp.id)}
-              >
-                <b>{ru ? tp.nameRu : tp.name}</b>
-                <span className="muted small">{ru ? tp.aboutRu : tp.about}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      ))}
     </div>
   );
 }

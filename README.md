@@ -179,7 +179,10 @@ works on Wayland (Raspberry Pi OS) and on X11 desktops, through `x11vnc` on the 
 
 ## ESP
 
-Plug an ESP into your computer and it shows up on the **ESP** page:
+Plug an ESP into your computer and it shows up under **Microcontrollers** on the Boards page and
+on the **ESP** page. After "Read chip" you can save it under a name: BoardIt keeps it by its MAC
+and finds it again on whatever COM port it gets, without opening the port, and a System node can
+be bound to it.
 
 ![The ESP page: ports, chip details, flashing and MicroPython](docs/screenshots/esp.jpg)
 
@@ -212,7 +215,9 @@ asks before both.
   and paste with the wires, and hover a pin to light up its whole net.
 - **Check it.** BoardIt flags 5 V on a 3.3 V pin, shorts, two outputs on one wire, a missing
   common ground, I2C address clashes, pin and total current, the power-supply budget and battery
-  time, and ESP strapping pins, right on the canvas.
+  time, and ESP strapping pins, right on the canvas. Each finding says **why** it is dangerous,
+  links to a guide and, where BoardIt can do it itself, offers **Fix**: add the missing ground,
+  move a wire to a safe pin, put a level divider in front of a 3.3 V input. Fixes can be undone.
 - **Emulate it.** Press buttons with the mouse, move sensor sliders and watch levels travel
   along wires and messages along links. What each board does is set by rules: "when GPIO17
   falls, publish `toggle` to `home/relay`", built as "When → If → Do" cards without code.
@@ -221,16 +226,51 @@ asks before both.
 - **Connect real boards.** Bind a node to a connected board or an ESP port: the canvas shows
   live pin levels and temperature, and an I2C scan offers to add the sensors it finds.
 - **Ship it.** BoardIt writes the code for every board from the diagram (Python with gpiozero,
-  MicroPython or Arduino, with pins and MQTT topics filled in), and **Deploy all** uploads it to
-  the bound boards after one confirmation. Edit the code in the built-in editor or open it in
-  VS Code (also on the board itself over Remote-SSH). Every deploy is kept and an earlier one
-  can be put back. **Build** mode walks you through the wiring step by step.
+  MicroPython or Arduino, with pins and MQTT topics filled in). Edit it in the built-in editor
+  or open it in VS Code (also on the board itself over Remote-SSH). **Build** mode walks you
+  through the wiring step by step and ends with a checklist to go through before power goes on.
+- **Learn as you go.** A **?** next to Deploy all, Emulation, the checks, Build and the ESP
+  tools opens a short guide beside the canvas: how to upload code to a Raspberry Pi, how to
+  flash an ESP or an Arduino, how to check a system before uploading, safety when wiring, and
+  the first connection of a board. All guides are under **Guides**; a five-step tour shows a
+  newcomer around the canvas the first time.
 - **Wokwi.** Open a Wokwi project (`diagram.json`) as a system, and save an ESP32 or an Arduino
   Uno with its parts as a Wokwi project to try the real firmware in its simulator.
 - **Document it.** Parts list with CSV export, SVG and PNG export, a printable passport,
   version history with a comparison, 19 ready-made templates in four groups (smart greenhouse,
   thermostat, RFID lock, gas alarm, traffic light, scales, robot car, power meter and more) and
   lessons that check what you built.
+
+### Upload the code and run it
+
+**Deploy all** turns the diagram into running boards, the way the Arduino IDE does for one
+board.
+
+![Deploy all: checks for an ESP32 bound over Wi-Fi, a missing MicroPython module to install](docs/screenshots/deploy.jpg)
+
+- **Raspberry Pi and Linux boards.** For each board you choose: only copy the program, run it
+  now, or install it as a service that starts with the board and restarts after a crash. The
+  inspector of the node then shows its state, with Stop, Restart and Logs.
+- **ESP with MicroPython** gets `main.py` and a restart, over USB or over Wi-Fi (WebREPL; the
+  password is asked each time and never saved). **Arduino Uno and ESP sketches** are compiled and
+  flashed with `arduino-cli`.
+- **Checked first.** Before anything is written, BoardIt compares the diagram with the real
+  board: the board model, I2C, SPI and 1-Wire turned on, the I2C sensors present on the bus,
+  GPIOs not taken by another program, the ESP port in place. Errors need an explicit "upload
+  anyway".
+- **What is missing, with your consent.** Python libraries go into the system's own virtual
+  environment on the board, MicroPython modules are installed with `mip`, Arduino cores and
+  libraries with `arduino-cli`. Nothing is installed without a tick.
+- **Watch it run.** The **Journal** tab shows the output of every board at once: service logs
+  from the Pi, the ESP port with panics explained, filtered by node. A line with an error marks
+  its node on the canvas.
+- **Know what is on the board.** BoardIt remembers what it uploaded. When the diagram or the
+  file on the board changes, the node is marked as out of date, with the difference and an
+  upload of that one node.
+
+![Before the power goes on: a checklist built from the greenhouse diagram](docs/screenshots/checklist.jpg)
+
+![A finding with Why, a guide and Fix; the guide stays open beside the canvas](docs/screenshots/checks-guide.jpg)
 
 Systems are plain `*.boardit-system.json` files, so they fit in git, and agents can build and
 check them over MCP (`system_new`, `system_add_node`, `system_connect`, `system_check`,

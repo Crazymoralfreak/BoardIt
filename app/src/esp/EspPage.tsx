@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ask, open as openDialog, save } from "@tauri-apps/plugin-dialog";
+import { open as openDialog, save } from "@tauri-apps/plugin-dialog";
+import { documentDir, join as joinLocal } from "@tauri-apps/api/path";
+import { ask } from "../components/dialogs";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -16,11 +18,23 @@ import {
   type EspChip,
   type EspPin,
   type EspPort,
+  type FlashProgress,
   type Entry,
   type NetDevice,
   type Problem,
   type Project,
+  type SavedEsp,
 } from "./api";
+import {
+  fileSafe,
+  followPort,
+  locate,
+  normalizeMac,
+  reloadSavedEsp,
+  setSavedEsp,
+  useSavedEsp,
+  type LostPort,
+} from "./saved";
 
 type Tab = "monitor" | "firmware" | "files" | "gpio" | "build";
 const TABS: Tab[] = ["monitor", "firmware", "files", "gpio", "build"];
@@ -30,7 +44,14 @@ const BAUDS = [115200, 9600, 57600, 74880, 230400, 460800, 921600];
 const agreed = new Set<string>();
 
 /** ESP boards on this computer's USB and on the network. */
-export function EspPage({ visible }: { visible: boolean }) {
+export function EspPage({
+  visible,
+  open,
+}: {
+  visible: boolean;
+  /** A port the Boards page asked to show (`n` changes on every request). */
+  open?: { port: string; n: number } | null;
+}) {
   const { t } = useT();
   const [ports, setPorts] = useState<EspPort[] | null>(null);
   const [port, setPort] = useState("");
@@ -40,13 +61,78 @@ export function EspPage({ visible }: { visible: boolean }) {
   const [tab, setTab] = useState<Tab>("monitor");
   const [chip, setChip] = useState<EspChip | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useSavedEsp();
+  const located = locate(saved, ports ?? []);
 
+  useEffect(() => {
+    if (visible) reloadSavedEsp();
+  }, [visible]);
+
+  const [opened, setOpened] = useState<number | null>(null);
+  if (open && open.n !== opened) {
+    setOpened(open.n);
+    setDevice(null);
+    setChip(null);
+    setPort(open.port);
+  }
+
+  const seen = useRef<string[]>([]);
+  const portRef = useRef(port);
+  const locatedRef = useRef(located);
+  /** The last time the page followed a board to a new port: from where to where. */
+  const hop = useRef<{ from: string; to: string } | null>(null);
+  useEffect(() => {
+    portRef.current = port;
+    locatedRef.current = located;
+  });
+  const attach = useCallback((id: string, port: string) => {
+    void espApi
+      .editSaved(id, { kind: "attachPort", port })
+      .then(setSavedEsp)
+      .catch(() => {});
+  }, []);
+  const lost = useRef<LostPort | null>(null);
+  const [waiting, setWaiting] = useState<string | null>(null);
+  /** The last chip read; it follows the board when the board changes port. */
+  const [chipInfo, setChipInfo] = useState<{ port: string; info: ChipInfo } | null>(null);
+  /** Counts the moves: the Flash tab starts clean after one (old hints no longer apply). */
+  const [hops, setHops] = useState(0);
   const refresh = useCallback(() => {
     void espApi.ports().then((p) => {
+      const r = followPort(
+        {
+          cur: portRef.current,
+          seen: seen.current,
+          lost: lost.current,
+          boardOf: (name) => locatedRef.current.byPort.get(name)?.board.id,
+        },
+        p,
+        Date.now(),
+      );
+      seen.current = p.map((x) => x.name);
+      lost.current = r.lost;
+      setWaiting(r.lost?.port ?? null);
       setPorts(p);
-      setPort((cur) => (cur && p.some((x) => x.name === cur) ? cur : (p[0]?.name ?? "")));
+      setPort(r.port);
+      if (r.hop) {
+        const h = r.hop;
+        hop.current = h;
+        setHops((n) => n + 1);
+        setChipInfo((c) => (c && c.port === h.from ? { ...c, port: h.to } : c));
+        // A saved board keeps both of its ports (its program's and its bootloader's).
+        const mine = r.hop.board;
+        if (mine) attach(mine, r.hop.to);
+      }
     });
-  }, []);
+  }, [attach]);
+  /** Saving a board right after following it also keeps the port it came from. */
+  const onSaved = (list: SavedEsp[]) => {
+    setSaved(list);
+    const h = hop.current;
+    if (!h) return;
+    const b = list.find((x) => x.ports[0] === h.to);
+    if (b && !b.ports.includes(h.from)) attach(b.id, h.from);
+  };
 
   useEffect(() => {
     if (!visible) return;
@@ -67,10 +153,10 @@ export function EspPage({ visible }: { visible: boolean }) {
   };
 
   /** Opening the port can restart the board: ask once per port. */
-  const consent = async (p: string) => {
+  const consent: Consent = async (p, what) => {
     if (agreed.has(p)) return true;
-    const ok = await ask(t("esp.openWarn", { port: p }), {
-      title: t("esp.title"),
+    const ok = await ask(what?.text ?? t("esp.openWarn", { port: p }), {
+      title: what?.title ?? t("esp.title"),
       kind: "warning",
     });
     if (ok) agreed.add(p);
@@ -99,8 +185,9 @@ export function EspPage({ visible }: { visible: boolean }) {
               setPort(p.name);
             }}
           >
-            <b>{p.name}</b>
+            <b>{located.byPort.get(p.name)?.board.name ?? p.name}</b>
             <span className="muted small">
+              {located.byPort.has(p.name) ? `${p.name} · ` : ""}
               {p.certain ? t("esp.nativeUsb") : t(`esp.adapter.${p.adapter}`)}
               {p.product ? ` · ${p.product}` : ""}
             </span>
@@ -136,6 +223,13 @@ export function EspPage({ visible }: { visible: boolean }) {
         )}
         {device ? (
           <NetCard device={device} />
+        ) : ports === null ? (
+          <p className="muted">{t("common.loading")}</p>
+        ) : waiting && !current ? (
+          <div className="sys-card">
+            <h3>{t("esp.waiting.title", { port: waiting })}</h3>
+            <p className="muted">{t("esp.waiting.text")}</p>
+          </div>
         ) : !current ? (
           <div className="sys-card">
             <h3>{t("esp.title")}</h3>
@@ -146,7 +240,10 @@ export function EspPage({ visible }: { visible: boolean }) {
           <>
             <div className="row">
               <h2 className="grow">
-                {current.name}
+                {located.byPort.get(current.name)?.board.name ?? current.name}
+                {located.byPort.has(current.name) && (
+                  <span className="muted"> · {current.name}</span>
+                )}
                 {chip && <span className="muted"> · {CHIP_LABEL[chip]}</span>}
               </h2>
               <div className="seg">
@@ -157,12 +254,30 @@ export function EspPage({ visible }: { visible: boolean }) {
                 ))}
               </div>
             </div>
+            {!located.byPort.has(current.name) && (
+              <AttachRow port={current.name} saved={saved} onSaved={setSaved} />
+            )}
             {/* The monitor stays mounted so its link and log survive tab switches. */}
             <div style={{ display: tab === "monitor" ? "contents" : "none" }}>
-              <Monitor key={current.name} port={current.name} consent={consent} />
+              <Monitor
+                key={current.name}
+                port={current.name}
+                consent={consent}
+                nativeUsb={current.adapter === "espressifUsb"}
+              />
             </div>
             {tab === "firmware" && (
-              <Firmware port={current.name} consent={consent} onChip={setChip} />
+              <Firmware
+                key={hops}
+                port={current.name}
+                info={chipInfo?.port === current.name ? chipInfo.info : null}
+                onInfo={(info) => setChipInfo({ port: current.name, info })}
+                saved={saved}
+                onSaved={onSaved}
+                nativeUsb={current.adapter === "espressifUsb"}
+                consent={consent}
+                onChip={setChip}
+              />
             )}
             {tab === "files" && <Files port={current.name} consent={consent} onChip={setChip} />}
             {tab === "gpio" && (
@@ -176,9 +291,22 @@ export function EspPage({ visible }: { visible: boolean }) {
   );
 }
 
-type Consent = (port: string) => Promise<boolean>;
+/**
+ * Asks once per port before opening it (an open resets most boards). `what` replaces the
+ * question for an action that says more precisely what will happen.
+ */
+type Consent = (port: string, what?: { text: string; title: string }) => Promise<boolean>;
 
-function Monitor({ port, consent }: { port: string; consent: Consent }) {
+function Monitor({
+  port,
+  consent,
+  nativeUsb,
+}: {
+  port: string;
+  consent: Consent;
+  /** The chip's own USB: RTS does not reach EN, so MicroPython is restarted over its REPL. */
+  nativeUsb: boolean;
+}) {
   const { t } = useT();
   const host = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | null>(null);
@@ -269,7 +397,11 @@ function Monitor({ port, consent }: { port: string; consent: Consent }) {
         )}
         <button
           disabled={!linked}
-          onClick={() => void espApi.reset(port).catch((e) => setError(errorOf(e).message))}
+          onClick={() =>
+            void (nativeUsb ? espApi.softReboot(port) : espApi.reset(port)).catch((e) =>
+              setError(errorOf(e).message),
+            )
+          }
           title={t("esp.resetHint")}
         >
           {t("esp.reset")}
@@ -306,46 +438,187 @@ async function boardApiWrite(path: string, text: string) {
   await api.localWrite(path, new TextEncoder().encode(text));
 }
 
+/** After the chip was read: keep the board as one of "my boards", or say which one it is. */
+function RememberRow(p: {
+  info: ChipInfo;
+  port: string;
+  saved: SavedEsp[];
+  onSaved: (list: SavedEsp[]) => void;
+}) {
+  const { t } = useT();
+  const id = normalizeMac(p.info.mac);
+  const mine = p.saved.find((b) => b.id === id);
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  if (mine) return <p className="ok-text small">{t("espBoards.isMine", { name: mine.name })}</p>;
+  const keep = async () => {
+    try {
+      p.onSaved(
+        await espApi.remember(
+          { mac: p.info.mac!, chip: p.info.chip, flashBytes: p.info.flashBytes },
+          name.trim() || `${CHIP_LABEL[p.info.chip]} ${p.info.mac!.slice(-5)}`,
+          p.port,
+        ),
+      );
+    } catch (e) {
+      setError(errorOf(e).message);
+    }
+  };
+  return (
+    <div className="esp-remember">
+      <p className="small">{t("espBoards.rememberHint")}</p>
+      <div className="row">
+        <input
+          value={name}
+          placeholder={t("espBoards.namePlaceholder")}
+          aria-label={t("espBoards.name")}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && void keep()}
+        />
+        <button className="primary" onClick={() => void keep()}>
+          {t("espBoards.remember")}
+        </button>
+      </div>
+      {error && <p className="error-text small">{error}</p>}
+    </div>
+  );
+}
+
+/** A port no saved board is known on: the user can say which board it is. */
+function AttachRow(p: { port: string; saved: SavedEsp[]; onSaved: (list: SavedEsp[]) => void }) {
+  const { t } = useT();
+  const [pick, setPick] = useState("");
+  if (!p.saved.length) return null;
+  return (
+    <div className="row wrap esp-attach">
+      <span className="muted small">{t("espBoards.attachHint")}</span>
+      <select value={pick} onChange={(e) => setPick(e.target.value)}>
+        <option value="">{t("espBoards.attachPick")}</option>
+        {p.saved.map((b) => (
+          <option key={b.id} value={b.id}>
+            {b.name}
+          </option>
+        ))}
+      </select>
+      <button
+        disabled={!pick}
+        onClick={() =>
+          void espApi
+            .editSaved(pick, { kind: "attachPort", port: p.port })
+            .then(p.onSaved)
+            .catch(() => {})
+        }
+      >
+        {t("espBoards.attach")}
+      </button>
+    </div>
+  );
+}
+
 function Firmware({
   port,
+  info,
+  onInfo: setInfo,
+  saved,
+  onSaved,
+  nativeUsb,
   consent,
   onChip,
 }: {
   port: string;
+  info: ChipInfo | null;
+  onInfo: (info: ChipInfo) => void;
+  saved: SavedEsp[];
+  onSaved: (list: SavedEsp[]) => void;
+  /** The chip's own USB port: its reset does not always start the program again. */
+  nativeUsb: boolean;
   consent: Consent;
   onChip: (c: EspChip) => void;
 }) {
   const { t } = useT();
-  const [info, setInfo] = useState<ChipInfo | null>(null);
   const [file, setFile] = useState<string | null>(null);
   const [img, setImg] = useState<{ size: number; chip: EspChip | null } | null>(null);
   const [addr, setAddr] = useState("0x10000");
   const [busy, setBusy] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  /** Which card a step was started from: its progress and result show there. */
+  type Card = "chip" | "flash" | "mpy";
+  const [card, setCard] = useState<Card>("flash");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string; card: Card } | null>(null);
+  const [pressRst, setPressRst] = useState<"chip" | "flash" | "mpy" | null>(null);
+  // Seconds since a long step began: erasing tells nothing until it is done.
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (!busy) return;
+    const started = Date.now();
+    const timer = window.setInterval(
+      () => setElapsed(Math.floor((Date.now() - started) / 1000)),
+      1000,
+    );
+    return () => window.clearInterval(timer);
+  }, [busy]);
+  /** The saved name of the board on this port, for file names. */
+  const boardName = saved.find((b) => b.ports[0] === port)?.name;
+  const [stage, setStage] = useState<string | null>(null);
+  const track = () => {
+    let total = 0;
+    return (p: FlashProgress) => {
+      if (p.kind === "stage") {
+        setStage(t(`esp.stage.${p.step}`));
+        setProgress(null);
+      }
+      if (p.kind === "start") total = p.total;
+      if (p.kind === "step") setProgress({ done: p.done, total });
+      // The chip finishes writing and checks the MD5: nothing more to count.
+      if (p.kind === "verifying") {
+        setStage(t("esp.stage.verify"));
+        setProgress(null);
+      }
+    };
+  };
 
-  const run = async (label: string, f: () => Promise<string | void>) => {
+  const run = async (label: string, f: () => Promise<string | void>, where: Card = "flash") => {
+    setCard(where);
+    setElapsed(0);
     setBusy(label);
     setMsg(null);
+    setPressRst(null);
     try {
       const r = await f();
-      if (r) setMsg({ ok: true, text: r });
+      if (r) setMsg({ ok: true, text: r, card: where });
     } catch (e) {
-      setMsg({ ok: false, text: errorOf(e).message });
+      setMsg({ ok: false, text: errorOf(e).message, card: where });
     } finally {
       setBusy(null);
       setProgress(null);
+      setStage(null);
     }
   };
 
   const readChip = () =>
-    run(t("esp.chipRead"), async () => {
-      if (!(await consent(port))) return;
-      if (!(await ask(t("esp.bootWarn"), { kind: "warning", title: t("esp.chipRead") }))) return;
-      const i = await espApi.chip(port);
-      setInfo(i);
-      onChip(i.chip);
-    });
+    run(
+      t("esp.chipRead"),
+      async () => {
+        // One question: the open and the reset into the bootloader are the same step here.
+        const what = { text: t("esp.bootWarn"), title: t("esp.chipRead") };
+        if (!(await consent(port, what))) return;
+        const i = await espApi.chip(port);
+        setInfo(i);
+        onChip(i.chip);
+        // A saved board learns its new port and USB serial number on its own.
+        const id = normalizeMac(i.mac);
+        if (id && saved.some((b) => b.id === id))
+          onSaved(
+            await espApi.remember(
+              { mac: i.mac!, chip: i.chip, flashBytes: i.flashBytes },
+              "",
+              port,
+            ),
+          );
+        setPressRst(nativeUsb ? "chip" : null);
+      },
+      "chip",
+    );
 
   const pick = async () => {
     const p = await openDialog({ filters: [{ name: "Firmware", extensions: ["bin"] }] });
@@ -356,7 +629,7 @@ function Firmware({
       setImg(i);
       setAddr(hex(i.suggested));
     } catch (e) {
-      setMsg({ ok: false, text: errorOf(e).message });
+      setMsg({ ok: false, text: errorOf(e).message, card: "flash" });
     }
   };
 
@@ -376,13 +649,33 @@ function Firmware({
         { kind: "warning", title: t("esp.flash") },
       );
       if (!ok) return;
-      let total = 0;
-      const name = await espApi.flash(port, file, address, (p) => {
-        if (p.kind === "start") total = p.total;
-        if (p.kind === "step") setProgress({ done: p.done, total });
-      });
+      const name = await espApi.flash(port, file, address, track());
+      setPressRst(nativeUsb ? "flash" : null);
       return t("esp.flashed", { chip: name });
     });
+
+  const micropython = () =>
+    run(
+      t("esp.mpyInstall"),
+      async () => {
+        if (!(await consent(port))) return;
+        if (
+          !(await ask(t("esp.mpyConfirm", { port }), {
+            kind: "warning",
+            title: t("esp.mpyInstall"),
+          }))
+        )
+          return;
+        const r = await espApi.micropython(port, track());
+        setPressRst(nativeUsb ? "mpy" : null);
+        return t("esp.mpyDone", {
+          version: r.version,
+          build: r.build,
+          chip: CHIP_LABEL[r.chip],
+        });
+      },
+      "mpy",
+    );
 
   const erase = () =>
     run(t("esp.erase"), async () => {
@@ -390,17 +683,43 @@ function Firmware({
       if (!(await ask(t("esp.eraseConfirm", { port }), { kind: "warning", title: t("esp.erase") })))
         return;
       await espApi.erase(port);
+      setPressRst(nativeUsb ? "flash" : null);
       return t("esp.erased");
     });
 
   const backup = () =>
     run(t("esp.backup"), async () => {
       if (!(await consent(port))) return;
-      const dest = await save({ defaultPath: `${port}-flash.bin` });
+      const day = new Date().toISOString().slice(0, 10);
+      const base = `${fileSafe(boardName ?? port)}-flash-${day}.bin`;
+      const dir = await documentDir().catch(() => "");
+      const dest = await save({
+        defaultPath: dir ? await joinLocal(dir, base) : base,
+        filters: [{ name: "Firmware", extensions: ["bin"] }],
+      });
       if (!dest) return;
-      const size = await espApi.backup(port, dest);
-      return t("esp.backedUp", { size: mb(size) });
+      const size = await espApi.backup(port, dest, track());
+      setPressRst(nativeUsb ? "flash" : null);
+      return t("esp.backedUp", { size: mb(size), file: dest });
     });
+
+  // The running step: a bar (moving when the chip tells nothing until done), what and how long.
+  const status = busy && (
+    <>
+      {progress ? (
+        <progress value={progress.done} max={progress.total || 1} style={{ width: "100%" }} />
+      ) : (
+        <progress style={{ width: "100%" }} />
+      )}
+      <p className="muted small">
+        {t("esp.busy", { what: stage ? `${busy} · ${stage}` : busy })}{" "}
+        {progress &&
+          progress.total > 0 &&
+          `${Math.floor((progress.done * 100) / progress.total)}% · `}
+        {t("esp.elapsed", { s: elapsed })}
+      </p>
+    </>
+  );
 
   return (
     <div className="esp-cards">
@@ -441,6 +760,12 @@ function Firmware({
             {t("esp.chipRead")}
           </button>
         </div>
+        {info && normalizeMac(info.mac) && (
+          <RememberRow info={info} port={port} saved={saved} onSaved={onSaved} />
+        )}
+        {card === "chip" && status}
+        {msg?.card === "chip" && <ChipMessage msg={msg} nativeUsb={nativeUsb} />}
+        {pressRst === "chip" && <p className="notice small">{t("esp.pressRst")}</p>}
       </div>
 
       <div className="sys-card">
@@ -449,7 +774,7 @@ function Firmware({
           <button onClick={() => void pick()} disabled={!!busy}>
             {t("esp.pickBin")}
           </button>
-          <span className="grow mono small ellipsis">{file ?? t("esp.noFile")}</span>
+          <PathName path={file} empty={t("esp.noFile")} />
         </div>
         {img && (
           <p className="small">
@@ -470,9 +795,6 @@ function Firmware({
           <input value={addr} onChange={(e) => setAddr(e.target.value)} className="mono" />
         </label>
         <p className="muted small">{t("esp.addressHint")}</p>
-        {progress && (
-          <progress value={progress.done} max={progress.total || 1} style={{ width: "100%" }} />
-        )}
         <div className="row">
           <button
             className="primary"
@@ -488,23 +810,39 @@ function Firmware({
             {t("esp.erase")}
           </button>
         </div>
-        {busy && <p className="muted small">{t("esp.busy", { what: busy })}</p>}
-        {msg && <div className={`notice ${msg.ok ? "ok" : "error"}`}>{msg.text}</div>}
+        {card === "flash" && status}
+        {msg?.card === "flash" && <ChipMessage msg={msg} nativeUsb={nativeUsb} />}
+        {pressRst === "flash" && <p className="notice small">{t("esp.pressRst")}</p>}
       </div>
 
       <div className="sys-card">
         <h3>MicroPython</h3>
         <p className="small">{t("esp.mpyHow")}</p>
         <div className="row">
+          <button className="primary" disabled={!!busy} onClick={() => void micropython()}>
+            {t("esp.mpyInstall")}
+          </button>
           <button
             onClick={() => void boardApi.openUrl("https://micropython.org/download/?port=esp32")}
           >
             {t("esp.mpyDownload")}
           </button>
         </div>
+        {card === "mpy" && status}
+        {msg?.card === "mpy" && <ChipMessage msg={msg} nativeUsb={nativeUsb} />}
+        {pressRst === "mpy" && <p className="notice small">{t("esp.pressRst")}</p>}
         <p className="muted small">{t("esp.mpyHint")}</p>
       </div>
     </div>
+  );
+}
+
+/** A chosen file or folder by its own name; the whole path is in the tooltip. */
+function PathName({ path, empty }: { path: string | null; empty: string }) {
+  return (
+    <span className="grow mono small ellipsis" title={path ?? undefined}>
+      {path ? (path.split(/[\\/]/).filter(Boolean).pop() ?? path) : empty}
+    </span>
   );
 }
 
@@ -952,7 +1290,7 @@ function Build({ port, chip }: { port: string; chip: EspChip | null }) {
         <h3>{t("esp.buildTitle")}</h3>
         <div className="row">
           <button onClick={() => void pick()}>{t("esp.pickProject")}</button>
-          <span className="grow mono small ellipsis">{dir ?? t("esp.noProject")}</span>
+          <PathName path={dir} empty={t("esp.noProject")} />
         </div>
         {project && (
           <p className="small">
@@ -1089,7 +1427,7 @@ function NetCard({ device }: { device: NetDevice }) {
             >
               {t("esp.pickBin")}
             </button>
-            <span className="grow mono small ellipsis">{file ?? t("esp.noFile")}</span>
+            <PathName path={file} empty={t("esp.noFile")} />
           </div>
           {needsPass && (
             <label>
@@ -1121,6 +1459,33 @@ function NetCard({ device }: { device: NetDevice }) {
           <p className="small">{t(`esp.netAbout.${device.kind}`)}</p>
         </div>
       )}
+    </div>
+  );
+}
+
+/** A chip read that found no bootloader says how to enter it on this kind of board. */
+function ChipMessage({
+  msg,
+  nativeUsb,
+}: {
+  msg: { ok: boolean; text: string };
+  nativeUsb: boolean;
+}) {
+  const { t } = useT();
+  const noBoot = !msg.ok && msg.text.startsWith("ESP не отвечает загрузчиком");
+  if (!noBoot) return <div className={`notice ${msg.ok ? "ok" : "error"}`}>{msg.text}</div>;
+  return (
+    <div className="notice error">
+      <b>{t("esp.boot.title")}</b>
+      <ol className="esp-boot-steps">
+        <li>{t("esp.boot.step1")}</li>
+        <li>{nativeUsb ? t("esp.boot.step2usb") : t("esp.boot.step2uart")}</li>
+        {nativeUsb && <li>{t("esp.boot.step3usb")}</li>}
+      </ol>
+      <details>
+        <summary>{t("esp.boot.details")}</summary>
+        <code className="small">{msg.text}</code>
+      </details>
     </div>
   );
 }

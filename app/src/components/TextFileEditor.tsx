@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask } from "./dialogs";
 import { api, errorOf } from "../api";
 import { useT } from "../i18n";
 import { CodeEditor } from "./CodeEditor";

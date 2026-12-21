@@ -1,5 +1,62 @@
 # Changelog
 
+## 0.1.4
+
+- Deploy all now leaves the code running. For each Raspberry Pi it asks how: copy only, run now
+  (until a reboot) or install as a systemd service that starts with the board; the choice is
+  remembered per node. A MicroPython ESP gets `main.py` and is restarted with a soft reboot (it also
+  works on the chip's own USB, where the reset line does not reach EN); an Arduino Uno sketch is
+  built and flashed with arduino-cli. An ESP can also be bound to its network address and get
+  `main.py` over WebREPL.
+- Before anything is sent the board is checked: its model, whether I2C/SPI/1-Wire are on, whether
+  the I2C sensors answer, whether another program holds the GPIO, whether the ESP port is there.
+  Errors need an explicit "deploy anyway".
+- What a program needs (Python libraries, MicroPython modules, Arduino core and libraries) is
+  read from its code; what is missing is listed and installed only when you tick it (Python into
+  the system's own `.venv`).
+- Journal tab: the output of every deployed node in one place (service logs from the Pi, the
+  ESP's serial port with panics explained), with a filter, pause and save. An error marks its node
+  on the canvas. Opening another system or deleting this one stops it and frees the port.
+- The inspector shows a deployed node's program: running or not, Stop, Restart, Logs, "Compare
+  with the board" (finds files changed by hand), the difference with today's code and "Deploy
+  this node".
+- Mini-guides: how to deploy to a Pi, how to flash an ESP or Arduino, how to check before
+  deploying, safety, connecting a board. A "?" next to the actions opens them on the side; all of
+  them are in Lessons and in "⋯ → Guides". The safety guide opens once before the first deploy.
+- Checks: each finding has "Why" and a link to its guide; missing ground or supply wires, I2C on
+  the wrong pins, unsafe ESP pins and 5 V into a 3.3 V pin have a "Fix" button (with undo).
+- Build mode ends with a pre-power checklist made from the circuit (polarity, divider, relay
+  supply, flyback diodes, common ground with a 12 V supply); Deploy all reminds you if it is not
+  done.
+- A five-step tour of the System page for newcomers (again from Lessons).
+- Microcontrollers on the Boards page: your saved ESP boards and the ESP ports plugged in now,
+  without opening any port. After "Read chip" a board can be saved under a name; it is kept by
+  its MAC and found again on whatever COM port it gets (by its USB serial number, or the port it
+  was last seen on). Rename, forget, "Open" goes to the ESP page; a port can be marked as one of
+  your boards by hand. USB-serial adapters that may be anything (CH340, CP210x) sit folded below.
+- An ESP on its own USB changes its COM port when it enters or leaves the bootloader: the ESP
+  page waits for it and follows it, and a saved board keeps both ports. When the chip does not
+  answer, the page shows how to enter the bootloader with BOOT and RST for this kind of board.
+- Questions and messages ("Open COM13?", "Delete…?") are BoardIt's own dialogs instead of the
+  system boxes; reading the chip asks once instead of twice.
+- A System node can be bound to a saved ESP: Deploy all, the live status and "Compare with the
+  board" use the port that board is on now, and the deploy window names the board.
+- From a test on real boards: the deploy window connects an offline Pi without leaving System,
+  a stopped program has Start, a program's unit name keeps systems with non-Latin names apart,
+  an open "Why" stays with its finding, and on an ESP's own USB the Flash tab reminds you to
+  press RST if the program did not start again.
+- Install MicroPython in one click: the ESP tab finds the chip and, on an ESP32-S3, whether its
+  PSRAM is octal (from eFuse), downloads the newest stable build for it from micropython.org,
+  erases the flash and writes it at the right address, in one bootloader session.
+- Backup, erase and flash show what they are doing: the step, a progress bar (the backup is read
+  in pieces to report it, each still checked by MD5), the percentage and the seconds so far,
+  in the card the step was started from. A backup is offered in Documents, named after the
+  board and the date; a chosen file shows its name, the whole path in a tooltip. The flash
+  message names the chip (ESP32-S3, not esp32s3).
+- Fixed: the New System window squeezed the canvas into a strip when a system was open; it now
+  opens over it. Captions with a path or a count no longer show stray braces. Text fields grow
+  only downwards and stay inside their card; long paths in messages wrap.
+
 ## 0.1.3
 
 - System panel: drag the splitter above the bottom panel (double-click folds it), or open it to
